@@ -1,0 +1,34 @@
+{
+  "pokemon": {
+    "species": "cobblemon_vanilla_bosses:vanilla_ender_dragon",
+    "ability": "pressure",
+    "moves": [
+      "dragonpulse",
+      "flamethrower",
+      "psychic",
+      "flashcannon"
+    ],
+    "level": 90
+  },
+  "raid_tier": "TIER_SEVEN",
+  "raid_type": "DRAGON",
+  "weight": 1.0,
+  "health_multi": 10,
+  "multiplayer_health_multi": 1.06,
+  "lives": 2,
+  "raid_ai": "strong",
+  "raid_party_size": 1,
+  "max_players": 4,
+  "max_cheers": 3,
+  "loot_table": {
+    "replace": false,
+    "id": "cobblemon_vanilla_bosses:raid/ender_dragon_loot"
+  },
+  "max_catches": 0,
+  "catch_rate": 0.0,
+  "shiny_rate": 0.0,
+  "scale": 1.0,
+  "boss_bar_text": {
+    "translate": "cobblemon_vanilla_bosses.species.vanillaenderdragon.name"
+  }
+}

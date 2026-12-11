@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "minecraft:deep_dark",
+  "features": "cobblemon_vanilla_bosses:warden_raid_crystal",
+  "step": "underground_decoration"
+}

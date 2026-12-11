@@ -1,0 +1,28 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.zomotsu.bossesmod.mixin",
+  "plugin": "com.zomotsu.bossesmod.mixin.BossesMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "refmap": "cobblemon_vanilla_bosses.refmap.json",
+  "mixins": [
+    "PokemonMixin",
+    "PokemonPropertiesMixin",
+    "RaidBossMixin",
+    "ChallengeHandlerMixin",
+    "BagCaptureBlockMixin",
+    "SpeciesAccessor",
+    "PokemonSpeciesAccessor",
+    "PokemonSpeciesMixin",
+    "EnderDragonMixin",
+    "EndDragonFightAccessor"
+  ],
+  "client": [
+    "client.PartySendBindingMixin",
+    "client.BattlePortraitMixin",
+    "client.RaidBossPokemonRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

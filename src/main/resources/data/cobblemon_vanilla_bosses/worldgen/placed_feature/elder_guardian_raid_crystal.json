@@ -1,0 +1,11 @@
+{
+  "feature": "cobblemon_vanilla_bosses:elder_guardian_raid_crystal",
+  "placement": [
+    {
+      "type": "minecraft:in_square"
+    },
+    {
+      "type": "minecraft:biome"
+    }
+  ]
+}

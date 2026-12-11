@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#minecraft:is_deep_ocean",
+  "features": "cobblemon_vanilla_bosses:elder_guardian_raid_crystal",
+  "step": "vegetal_decoration"
+}

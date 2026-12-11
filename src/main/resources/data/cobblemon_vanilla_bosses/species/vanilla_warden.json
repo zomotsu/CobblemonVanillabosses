@@ -1,0 +1,79 @@
+{
+  "implemented": true,
+  "name": "Vanilla Warden",
+  "nationalPokedexNumber": 2,
+  "primaryType": "dark",
+  "secondaryType": "ground",
+  "maleRatio": -1,
+  "height": 29,
+  "weight": 2500,
+  "pokedex": [
+    "cobblemon_vanilla_bosses.species.vanillawarden.desc"
+  ],
+  "labels": [
+    "custom",
+    "boss",
+    "restricted"
+  ],
+  "aspects": [],
+  "abilities": [
+    "unnerve",
+    "h:soundproof"
+  ],
+  "eggGroups": [
+    "undiscovered"
+  ],
+  "baseStats": {
+    "hp": 160,
+    "attack": 150,
+    "defence": 120,
+    "special_attack": 100,
+    "special_defence": 110,
+    "speed": 40
+  },
+  "evYield": {
+    "hp": 3,
+    "attack": 0,
+    "defence": 0,
+    "special_attack": 0,
+    "special_defence": 0,
+    "speed": 0
+  },
+  "baseExperienceYield": 350,
+  "experienceGroup": "slow",
+  "catchRate": 0,
+  "eggCycles": 120,
+  "baseFriendship": 0,
+  "baseScale": 1,
+  "hitbox": {
+    "width": 1.5,
+    "height": 2.9,
+    "fixed": false
+  },
+  "behaviour": {
+    "combat": {
+      "willDefendSelf": true,
+      "willDefendOwner": false,
+      "willFlee": false
+    }
+  },
+  "drops": {
+    "amount": 1,
+    "entries": [
+      {
+        "item": "minecraft:sculk_catalyst",
+        "quantityRange": "1"
+      }
+    ]
+  },
+  "moves": [
+    "1:boomburst",
+    "1:earthquake",
+    "1:crunch",
+    "1:bulkup",
+    "1:snarl",
+    "1:closecombat",
+    "1:hammerarm",
+    "1:hypervoice"
+  ]
+}

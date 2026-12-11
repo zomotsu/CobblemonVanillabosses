@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "minecraft:plains",
+  "features": "cobblemon_vanilla_bosses:wither_raid_crystal",
+  "step": "vegetal_decoration"
+}

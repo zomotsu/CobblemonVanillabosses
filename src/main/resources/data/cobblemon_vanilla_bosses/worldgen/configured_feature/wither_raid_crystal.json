@@ -1,0 +1,7 @@
+{
+  "type": "cobblemon_vanilla_bosses:boss_raid_crystal",
+  "config": {
+    "boss_id": "cobblemon_vanilla_bosses:raid_wither",
+    "mode": "plains"
+  }
+}

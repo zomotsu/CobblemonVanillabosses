@@ -1,0 +1,84 @@
+{
+  "implemented": true,
+  "name": "Vanilla Ender Dragon",
+  "nationalPokedexNumber": 3,
+  "primaryType": "dragon",
+  "secondaryType": "psychic",
+  "maleRatio": 0.0,
+  "height": 35,
+  "weight": 4000,
+  "pokedex": [
+    "cobblemon_vanilla_bosses.species.vanillaenderdragon.desc"
+  ],
+  "labels": [
+    "custom",
+    "boss",
+    "restricted"
+  ],
+  "aspects": [],
+  "abilities": [
+    "pressure",
+    "h:multiscale"
+  ],
+  "eggGroups": [
+    "undiscovered"
+  ],
+  "baseStats": {
+    "hp": 120,
+    "attack": 130,
+    "defence": 100,
+    "special_attack": 140,
+    "special_defence": 100,
+    "speed": 110
+  },
+  "evYield": {
+    "hp": 0,
+    "attack": 0,
+    "defence": 0,
+    "special_attack": 3,
+    "special_defence": 0,
+    "speed": 0
+  },
+  "baseExperienceYield": 360,
+  "experienceGroup": "slow",
+  "catchRate": 0,
+  "eggCycles": 120,
+  "baseFriendship": 0,
+  "baseScale": 1,
+  "hitbox": {
+    "width": 4.0,
+    "height": 2.0,
+    "fixed": false
+  },
+  "behaviour": {
+    "moving": {
+      "fly": {
+        "canFly": true
+      }
+    },
+    "combat": {
+      "willDefendSelf": true,
+      "willDefendOwner": false,
+      "willFlee": false
+    }
+  },
+  "drops": {
+    "amount": 1,
+    "entries": [
+      {
+        "item": "minecraft:dragon_egg",
+        "quantityRange": "1"
+      }
+    ]
+  },
+  "moves": [
+    "1:dragonpulse",
+    "1:dracometeor",
+    "1:psychic",
+    "1:airslash",
+    "1:sludgewave",
+    "1:roost",
+    "1:outrage",
+    "1:darkpulse"
+  ]
+}

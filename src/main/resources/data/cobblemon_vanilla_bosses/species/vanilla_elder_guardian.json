@@ -1,0 +1,84 @@
+{
+  "implemented": true,
+  "name": "Vanilla Elder Guardian",
+  "nationalPokedexNumber": 4,
+  "primaryType": "water",
+  "secondaryType": "psychic",
+  "maleRatio": -1,
+  "height": 20,
+  "weight": 2000,
+  "pokedex": [
+    "cobblemon_vanilla_bosses.species.vanillaelderguardian.desc"
+  ],
+  "labels": [
+    "custom",
+    "boss",
+    "restricted"
+  ],
+  "aspects": [],
+  "abilities": [
+    "competitive",
+    "h:waterveil"
+  ],
+  "eggGroups": [
+    "undiscovered"
+  ],
+  "baseStats": {
+    "hp": 140,
+    "attack": 90,
+    "defence": 115,
+    "special_attack": 135,
+    "special_defence": 130,
+    "speed": 60
+  },
+  "evYield": {
+    "hp": 0,
+    "attack": 0,
+    "defence": 0,
+    "special_attack": 3,
+    "special_defence": 0,
+    "speed": 0
+  },
+  "baseExperienceYield": 340,
+  "experienceGroup": "slow",
+  "catchRate": 0,
+  "eggCycles": 120,
+  "baseFriendship": 0,
+  "baseScale": 1,
+  "hitbox": {
+    "width": 2.0,
+    "height": 2.0,
+    "fixed": false
+  },
+  "behaviour": {
+    "moving": {
+      "swim": {
+        "swimSpeed": 0.3,
+        "canBreatheUnderwater": true
+      }
+    },
+    "combat": {
+      "willDefendSelf": true,
+      "willDefendOwner": false,
+      "willFlee": false
+    }
+  },
+  "drops": {
+    "amount": 1,
+    "entries": [
+      {
+        "item": "minecraft:wet_sponge",
+        "quantityRange": "1"
+      }
+    ]
+  },
+  "moves": [
+    "1:hydropump",
+    "1:psychic",
+    "1:flashcannon",
+    "1:recover",
+    "1:icebeam",
+    "1:protect",
+    "1:shadowball"
+  ]
+}
