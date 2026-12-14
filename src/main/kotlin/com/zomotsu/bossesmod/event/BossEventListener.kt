@@ -2,18 +2,23 @@ package com.zomotsu.bossesmod.event
 
 import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
 import com.cobblemon.mod.common.util.party
+import com.zomotsu.bossesmod.CobblemonVanillaBosses
 import com.zomotsu.bossesmod.battle.BossBattleManager
 import com.zomotsu.bossesmod.config.BossesConfig
+import com.zomotsu.bossesmod.network.BossNetwork
 import com.zomotsu.bossesmod.util.BossUtils
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.InteractionHand
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.entity.monster.ElderGuardian
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.EntityHitResult
 import net.neoforged.bus.api.SubscribeEvent
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent
@@ -55,8 +60,8 @@ object BossEventListener {
 
             for (living in nearbyLiving) {
                 val boss = BossUtils.resolveBossEntity(living) ?: continue
-                if (BossBattleManager.canStartBattle(player, boss)) {
-                    BossBattleManager.startBattle(player, boss)
+                if (BossBattleManager.canStartBattle(player, boss, silent = true)) {
+                    BossBattleManager.startBattle(player, boss, silent = true)
                     break
                 }
             }
@@ -120,6 +125,8 @@ object BossEventListener {
 
     @SubscribeEvent
     fun onPlayerInteractEntity(event: PlayerInteractEvent.EntityInteract) {
+        // Событие приходит отдельно для каждой руки — обрабатываем только главную, чтобы не дублировать сообщения
+        if (event.hand != InteractionHand.MAIN_HAND) return
         val player = event.entity as? ServerPlayer ?: return
         val target = BossUtils.resolveBossEntity(event.target) ?: return
 
@@ -143,6 +150,30 @@ object BossEventListener {
         val player = event.entity as? ServerPlayer ?: return
         val active = BossBattleManager.getActiveBattleByPlayer(player) ?: return
         BossBattleManager.forceEndBattleOnDisconnectOrUnload(active, healBoss = true, reason = "player_death")
+    }
+
+    @SubscribeEvent
+    fun onPlayerLoggedIn(event: PlayerEvent.PlayerLoggedInEvent) {
+        val player = event.entity as? ServerPlayer ?: return
+        BossNetwork.syncWorldBattleFlags(player)
+    }
+
+    /**
+     * Босс, сохранённый посреди боя (автосейв + краш, выгрузка чанка), загружается с NoAI и нашим маркером.
+     * Активного боя с ним уже нет — снимаем заморозку, иначе он навсегда остался бы неподвижным
+     * (а Эндер Дракон без ИИ застревает в фазе DYING и становится неубиваемым).
+     */
+    @SubscribeEvent
+    fun onEntityJoinLevel(event: EntityJoinLevelEvent) {
+        if (event.level.isClientSide) return
+        val mob = event.entity as? Mob ?: return
+        if (BossBattleManager.releaseStaleFreeze(mob)) {
+            CobblemonVanillaBosses.LOGGER.info(
+                "[BossBattle] Released stale battle freeze on {} ({})",
+                mob.type.description.string,
+                mob.uuid
+            )
+        }
     }
 
     @SubscribeEvent

@@ -27,9 +27,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.WeakHashMap;
+import com.zomotsu.bossesmod.client.ClientBossCaches;
 
 /**
  * Универсальная замена портретов для 4 видов cobblemon_vanilla_bosses:* во всех GUI
@@ -52,8 +50,6 @@ public abstract class BattlePortraitMixin {
     private static final ResourceLocation BOSSESMOD_ELDER_GUARDIAN_ID =
         ResourceLocation.fromNamespaceAndPath("cobblemon_vanilla_bosses", "vanilla_elder_guardian");
 
-    @Unique
-    private static final Map<Level, Map<ResourceLocation, LivingEntity>> BOSSESMOD_PORTRAIT_CACHE = new WeakHashMap<>();
 
     @Inject(
         method = "drawPosablePortrait(Lnet/minecraft/resources/ResourceLocation;Lcom/mojang/blaze3d/vertex/PoseStack;FFZLcom/cobblemon/mod/common/client/render/models/blockbench/PosableState;FFFFFFZFFFF)V",
@@ -109,8 +105,8 @@ public abstract class BattlePortraitMixin {
             if (BOSSESMOD_DRAGON_ID.equals(id) && entity instanceof EnderDragon dragon) return dragon;
             if (BOSSESMOD_ELDER_GUARDIAN_ID.equals(id) && entity instanceof ElderGuardian elderGuardian) return elderGuardian;
         }
-        Map<ResourceLocation, LivingEntity> perLevel = BOSSESMOD_PORTRAIT_CACHE.computeIfAbsent(mc.level, k -> new HashMap<>());
-        LivingEntity dummy = perLevel.computeIfAbsent(id, speciesId -> {
+        Level level = mc.level;
+        LivingEntity dummy = ClientBossCaches.PORTRAIT.getOrCreate(level, id, speciesId -> {
             if (BOSSESMOD_WITHER_ID.equals(speciesId)) return EntityType.WITHER.create(mc.level);
             if (BOSSESMOD_WARDEN_ID.equals(speciesId)) return EntityType.WARDEN.create(mc.level);
             if (BOSSESMOD_DRAGON_ID.equals(speciesId)) return EntityType.ENDER_DRAGON.create(mc.level);

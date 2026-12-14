@@ -5,6 +5,7 @@ import com.cobblemon.mod.common.battles.BattleFormat;
 import com.cobblemon.mod.common.client.keybind.keybinds.PartySendBinding;
 import com.cobblemon.mod.common.net.messages.server.BattleChallengePacket;
 import com.cobblemon.mod.common.pokemon.Pokemon;
+import com.zomotsu.bossesmod.network.ClientWorldBattleFlags;
 import com.zomotsu.bossesmod.util.BossUtils;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -29,7 +30,9 @@ public abstract class PartySendBindingMixin {
         CallbackInfo ci
     ) {
         LivingEntity boss = BossUtils.INSTANCE.resolveBossEntity(entity);
-        if (boss != null && BossUtils.INSTANCE.isBossWorldBattleEnabled(boss)) {
+        // Флаг берётся с сервера (ClientWorldBattleFlags); если там бой с этим боссом выключен,
+        // не перехватываем клавишу и оставляем стандартное поведение Cobblemon.
+        if (boss != null && ClientWorldBattleFlags.INSTANCE.isWorldBattleEnabled(boss)) {
             CobblemonNetwork.sendToServer(
                 new BattleChallengePacket(
                     boss.getId(),

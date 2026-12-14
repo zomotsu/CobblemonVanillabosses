@@ -1,0 +1,10 @@
+# Changelog
+
+## Cobblemon: Boss Battles 1.6.1
+
+### Fixed
+- **Frozen bosses after a crash or chunk unload.** A boss saved mid-battle (autosave followed by a crash, or its chunk unloading) used to reload with AI disabled forever. For the Ender Dragon this could soft-lock the End: the dragon got stuck in its dying phase and could not be killed. The battle freeze is now tagged on the boss and lifted automatically when the boss is loaded again with no active battle.
+- **Decorative bosses coming to life.** Bosses that already had `NoAI` set by a map or datapack can no longer be challenged, so a battle can't switch their AI back on.
+- **Client memory leak.** The dummy bosses used for battle portraits and Raid Dens rendering kept every previous client world in memory after a dimension change or rejoin. The cache now only holds the current world and is cleared on disconnect.
+- **R key on dedicated servers.** The client now uses the server's `*WorldBattleEnabled` settings instead of its own local config file. If a boss is disabled on the server, the R key keeps Cobblemon's default behaviour. The new sync channel is optional, so players without this mod can still join.
+- **Chat spam.** With `autoStartOnAggro` enabled, cooldown and "Wither is summoning" messages are no longer repeated every second. Right-clicking a boss no longer sends each message twice (once per hand).

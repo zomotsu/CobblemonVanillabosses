@@ -49,6 +49,13 @@ object BossBattleManager {
 
     private val playerCooldowns = ConcurrentHashMap<UUID, Long>()
 
+    /**
+     * Маркер в persistentData: моб заморожен нашим боем (NoAI выставлен модом).
+     * Сохраняется в NBT вместе с NoAI, поэтому после краша / выгрузки чанка посреди боя
+     * BossEventListener.onEntityJoinLevel по нему снимает «зависшую» заморозку.
+     */
+    const val FROZEN_MARKER = "bossesmod_frozen"
+
     @Volatile
     var isExecutingLethalStrike = false
         private set
@@ -91,33 +98,46 @@ object BossBattleManager {
     fun getActiveBattleByPlayer(player: ServerPlayer): ActiveBossBattle? =
         activeBattlesByBoss.values.firstOrNull { it.player.uuid == player.uuid }
 
-    fun canStartBattle(player: ServerPlayer, boss: LivingEntity): Boolean {
+    /**
+     * @param silent не писать игроку причину отказа (авто-агро проверяет раз в секунду и иначе спамит в чат).
+     */
+    fun canStartBattle(player: ServerPlayer, boss: LivingEntity, silent: Boolean = false): Boolean {
         if (!boss.isAlive) return false
         if (!BossUtils.isBossWorldBattleEnabled(boss)) return false
         if (isBattleActive(boss)) return false
 
+        // Мобы с NoAI, выставленным не нами (статуи с карт / датапаков), не участвуют в боях:
+        // иначе разморозка после боя навсегда «оживила» бы декорацию.
+        if (boss is Mob && boss.isNoAi && !boss.persistentData.getBoolean(FROZEN_MARKER)) return false
+
         // Визер: запрещаем старт боя во время анимации призыва
         if (boss is WitherBoss && boss.invulnerableTicks > 0) {
-            player.sendSystemMessage(
-                Component.translatable("cobblemon_vanilla_bosses.battle.wither_summoning")
-            )
+            if (!silent) {
+                player.sendSystemMessage(
+                    Component.translatable("cobblemon_vanilla_bosses.battle.wither_summoning")
+                )
+            }
             return false
         }
 
         val cd = playerCooldowns[player.uuid]
         if (cd != null && System.currentTimeMillis() < cd) {
-            val remainingSec = ((cd - System.currentTimeMillis()) / 1000).coerceAtLeast(1)
-            player.sendSystemMessage(
-                Component.literal("You must wait $remainingSec seconds before challenging this boss again.")
-            )
+            if (!silent) {
+                val remainingSec = ((cd - System.currentTimeMillis()) / 1000).coerceAtLeast(1)
+                player.sendSystemMessage(
+                    Component.literal("You must wait $remainingSec seconds before challenging this boss again.")
+                )
+            }
             return false
         }
 
         val party = player.party()
         if (party.none { it.currentHealth > 0 }) {
-            player.sendSystemMessage(
-                Component.literal("You have no conscious Pokémon to battle with!")
-            )
+            if (!silent) {
+                player.sendSystemMessage(
+                    Component.literal("You have no conscious Pokémon to battle with!")
+                )
+            }
             return false
         }
 
@@ -126,8 +146,13 @@ object BossBattleManager {
         return true
     }
 
-    fun startBattle(player: ServerPlayer, boss: LivingEntity, leadingPokemonUuid: UUID? = null): Boolean {
-        if (!canStartBattle(player, boss)) return false
+    fun startBattle(
+        player: ServerPlayer,
+        boss: LivingEntity,
+        leadingPokemonUuid: UUID? = null,
+        silent: Boolean = false
+    ): Boolean {
+        if (!canStartBattle(player, boss, silent)) return false
 
         BossBattleConfig.prepareBossSpeciesForBattle()
 
@@ -168,7 +193,7 @@ object BossBattleManager {
         val side1 = BattleSide(playerActor)
         val side2 = BattleSide(bossActor)
 
-        (boss as? Mob)?.isNoAi = true
+        freeze(boss)
         boss.deltaMovement = Vec3.ZERO
 
         if (boss is EnderDragon) {
@@ -180,7 +205,13 @@ object BossBattleManager {
             maintainElderGuardianPlayerProtection(player)
         }
 
-        val battleResult = BattleRegistry.startBattle(BattleFormat.GEN_9_SINGLES, side1, side2)
+        val battleResult = try {
+            BattleRegistry.startBattle(BattleFormat.GEN_9_SINGLES, side1, side2)
+        } catch (t: Throwable) {
+            unfreeze(boss)
+            CobblemonVanillaBosses.LOGGER.error("[BossBattle] Exception while starting battle with boss", t)
+            return false
+        }
         if (battleResult is SuccessfulBattleStart) {
             val battle = battleResult.battle
             val active = ActiveBossBattle(battle, player, boss, bossActor, boss.position(), boss.health)
@@ -200,7 +231,7 @@ object BossBattleManager {
             )
             return true
         } else {
-            (boss as? Mob)?.isNoAi = false
+            unfreeze(boss)
             CobblemonVanillaBosses.LOGGER.warn("Failed to start battle with boss: $battleResult")
             return false
         }
@@ -229,7 +260,7 @@ object BossBattleManager {
                 continue
             }
 
-            (boss as? Mob)?.isNoAi = true
+            freeze(boss)
             boss.deltaMovement = Vec3.ZERO
             boss.hasImpulse = false
 
@@ -365,10 +396,31 @@ object BossBattleManager {
         }
     }
 
+    private fun freeze(boss: LivingEntity) {
+        val mob = boss as? Mob ?: return
+        mob.isNoAi = true
+        mob.persistentData.putBoolean(FROZEN_MARKER, true)
+    }
+
     private fun unfreeze(boss: LivingEntity) {
-        (boss as? Mob)?.isNoAi = false
+        if (boss is Mob && boss.persistentData.getBoolean(FROZEN_MARKER)) {
+            boss.isNoAi = false
+            boss.persistentData.remove(FROZEN_MARKER)
+        }
         boss.isInvulnerable = false
         boss.invulnerableTime = 0
+    }
+
+    /**
+     * Снимает заморозку, «застрявшую» в NBT после краша сервера или выгрузки чанка посреди боя.
+     * Вызывается при входе сущности в мир. Возвращает true, если заморозка была снята.
+     */
+    fun releaseStaleFreeze(mob: Mob): Boolean {
+        if (!mob.persistentData.getBoolean(FROZEN_MARKER)) return false
+        if (activeBattlesByBoss.containsKey(mob.uuid)) return false
+        mob.isNoAi = false
+        mob.persistentData.remove(FROZEN_MARKER)
+        return true
     }
 
     private fun cleanupSideEffects(active: ActiveBossBattle) {

@@ -31,7 +31,7 @@ public abstract class ChallengeHandlerMixin {
         Entity rawTarget = player.level().getEntity(packet.getTargetedEntityId());
         LivingEntity boss = BossUtils.INSTANCE.resolveBossEntity(rawTarget);
         if (boss != null) {
-            BossBattleManager.INSTANCE.startBattle(player, boss, packet.getSelectedPokemonId());
+            BossBattleManager.INSTANCE.startBattle(player, boss, packet.getSelectedPokemonId(), false);
             ci.cancel();
         }
     }

@@ -20,9 +20,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.WeakHashMap;
+import com.zomotsu.bossesmod.client.ClientBossCaches;
 
 /**
  * Подменяет рендер куклы Замены на 3D-модель ванильного босса для сущностей PokemonEntity
@@ -35,8 +33,6 @@ public abstract class RaidBossPokemonRendererMixin {
     @Unique
     private static final String BOSSESMOD_NAMESPACE = "cobblemon_vanilla_bosses";
 
-    @Unique
-    private static final Map<Level, Map<ResourceLocation, LivingEntity>> BOSSESMOD_CACHE = new WeakHashMap<>();
 
     @Inject(
         method = "render(Lcom/cobblemon/mod/common/entity/pokemon/PokemonEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
@@ -89,8 +85,7 @@ public abstract class RaidBossPokemonRendererMixin {
     @Unique
     private static LivingEntity bossesmod$getOrCreateDummy(Level level, ResourceLocation speciesId) {
         if (level == null) return null;
-        Map<ResourceLocation, LivingEntity> perLevel = BOSSESMOD_CACHE.computeIfAbsent(level, k -> new HashMap<>());
-        return perLevel.computeIfAbsent(speciesId, id -> switch (id.getPath()) {
+        return ClientBossCaches.RAID_RENDER.getOrCreate(level, speciesId, id -> switch (id.getPath()) {
             case "vanilla_wither" -> EntityType.WITHER.create(level);
             case "vanilla_warden" -> EntityType.WARDEN.create(level);
             case "vanilla_ender_dragon" -> EntityType.ENDER_DRAGON.create(level);

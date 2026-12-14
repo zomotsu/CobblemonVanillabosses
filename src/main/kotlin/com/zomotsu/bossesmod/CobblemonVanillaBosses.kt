@@ -6,6 +6,7 @@ import com.zomotsu.bossesmod.compat.raiddens.RaidDensCompat
 import com.zomotsu.bossesmod.config.BossesConfig
 import com.zomotsu.bossesmod.config.BossBattleConfig
 import com.zomotsu.bossesmod.event.BossEventListener
+import com.zomotsu.bossesmod.network.BossNetwork
 import com.zomotsu.bossesmod.worldgen.ModFeatures
 import net.neoforged.api.distmarker.Dist
 import net.neoforged.bus.api.IEventBus
@@ -33,6 +34,7 @@ class CobblemonVanillaBosses(modEventBus: IEventBus, modContainer: ModContainer)
         modContainer.registerConfig(ModConfig.Type.COMMON, BossesConfig.SPEC)
 
         ModFeatures.register(modEventBus)
+        BossNetwork.register(modEventBus)
         modEventBus.addListener(this::commonSetup)
         NeoForge.EVENT_BUS.register(BossEventListener)
 
