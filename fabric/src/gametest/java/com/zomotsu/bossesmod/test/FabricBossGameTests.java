@@ -52,4 +52,39 @@ public final class FabricBossGameTests implements FabricGameTest {
     public void staleFreezeIsReleased(GameTestHelper helper) {
         BossGameTests.INSTANCE.staleFreezeIsReleased(helper, EntityType.ENDER_DRAGON);
     }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raiddens_installed")
+    public void raidDensInstalled(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.raidDensInstalled(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raid_crystal_biomes")
+    public void raidCrystalsInBiomes(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.raidCrystalsInBiomes(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raid_bosses", timeoutTicks = 200)
+    public void raidBossesRegistered(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.raidBossesRegistered(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raid_level", timeoutTicks = 200)
+    public void raidLevelFollowsConfig(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.raidLevelFollowsConfig(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raid_reward")
+    public void bossIsNeverRewarded(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.bossIsNeverRewarded(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raid_crystal")
+    public void featurePlacesRaidCrystal(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.featurePlacesRaidCrystal(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raid_end_portal", timeoutTicks = 600)
+    public void dragonRaidOpensEndPortal(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.dragonRaidOpensEndPortal(helper);
+    }
 }

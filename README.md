@@ -59,6 +59,7 @@ Java 21.
 ./gradlew build                          # neoforge/build/libs and fabric/build/libs
 ./gradlew :neoforge:runGameTestServer    # game tests on NeoForge
 ./gradlew :fabric:prodGametest           # the same game tests on a production Fabric server with Cobblemon
+./gradlew :fabric:prodGametestRaidDens   # the same, plus Cobblemon Raid Dens (and GeckoLib, Asymmetric Battles)
 ```
 
 The code shared by both loaders is in `common/`; `neoforge/` and `fabric/` hold only the entry points and

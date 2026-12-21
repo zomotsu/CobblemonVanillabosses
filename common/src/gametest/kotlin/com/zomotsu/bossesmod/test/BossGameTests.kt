@@ -231,7 +231,7 @@ object BossGameTests {
     }
 
     /** A server player in the player list, with one Pokemon, whose packets go nowhere because there is no client. */
-    private fun testPlayer(helper: GameTestHelper): ServerPlayer {
+    fun testPlayer(helper: GameTestHelper): ServerPlayer {
         val server = helper.level.server
         val cookie = CommonListenerCookie.createInitial(GameProfile(UUID.randomUUID(), "boss-tester"), false)
         val player = object : ServerPlayer(server, helper.level, cookie.gameProfile(), cookie.clientInformation()) {
@@ -261,7 +261,7 @@ object BossGameTests {
      * handles the disconnection (Fabric fires its DISCONNECT event there; NeoForge its logout event in the
      * PlayerList.remove that follows).
      */
-    private fun disconnect(player: ServerPlayer) {
+    fun disconnect(player: ServerPlayer) {
         val connection = connections.remove(player.uuid) ?: return
         connection.disconnect(Component.literal("test over"))
         connection.handleDisconnection()

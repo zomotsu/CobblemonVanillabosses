@@ -72,6 +72,8 @@ tasks.named('jar', Jar).configure {
 configurations {
     // Jars as players install them (not remapped to dev names), for the production test server and client.
     prodMods { transitive = false }
+    // Cobblemon Raid Dens and what it needs, for the game test run with the Raid Dens integration.
+    prodModsRaidDens { transitive = false }
 }
 
 // Game tests on a real (production) Fabric server with the remapped jars: ./gradlew :fabric:prodGametest
@@ -126,4 +128,28 @@ tasks.register('prodClient', net.fabricmc.loom.task.prod.ClientProductionRunTask
     mods.from(tasks.named('remapJar'))
     mods.from(configurations.prodMods.filter { !it.name.startsWith('fabric-gametest-api') })
     runDir = project.layout.buildDirectory.dir('prodClient')
+}
+
+dependencies {
+    prodModsRaidDens files(rootProject.file('references/mod-jars/cobblemonraiddens-fabric-0.14.10+1.21.1.jar'))
+    prodModsRaidDens "maven.modrinth:geckolib:${geckolib_modrinth_version}"
+    prodModsRaidDens "maven.modrinth:asymmetric-battles-api:${asymmetric_battles_modrinth_version}"
+}
+
+// The same game tests with Cobblemon Raid Dens installed: ./gradlew :fabric:prodGametestRaidDens
+// (prodGametest runs without it, so both setups are covered.)
+tasks.register('prodGametestRaidDens', net.fabricmc.loom.task.prod.ServerProductionRunTask) {
+    group = 'verification'
+    description = 'Runs the game tests on a production Fabric server with Cobblemon and Cobblemon Raid Dens.'
+    installerVersion = '1.1.0'
+    loaderVersion = fabric_loader_version
+    minecraftVersion = minecraft_version
+    mods.from(tasks.named('remapJar'))
+    mods.from(remapGametestJar)
+    mods.from(configurations.prodMods.filter { !it.name.startsWith('modmenu') })
+    mods.from(configurations.prodModsRaidDens)
+    jvmArgs.add('-Dfabric-api.gametest')
+    jvmArgs.add('-Dbossesmod.test.raiddens=true')
+    jvmArgs.add("-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get().asFile}/gametest-report-raiddens.xml")
+    runDir = project.layout.buildDirectory.dir('prodGametestRaidDens')
 }

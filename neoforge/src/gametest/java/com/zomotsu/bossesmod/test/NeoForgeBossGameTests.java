@@ -63,4 +63,39 @@ public final class NeoForgeBossGameTests {
     public static void staleFreezeIsReleased(GameTestHelper helper) {
         BossGameTests.INSTANCE.staleFreezeIsReleased(helper, EntityType.ENDER_DRAGON);
     }
+
+    @GameTest(template = EMPTY, batch = "raiddens_installed")
+    public static void raidDensInstalled(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.raidDensInstalled(helper);
+    }
+
+    @GameTest(template = EMPTY, batch = "raid_crystal_biomes")
+    public static void raidCrystalsInBiomes(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.raidCrystalsInBiomes(helper);
+    }
+
+    @GameTest(template = EMPTY, batch = "raid_bosses", timeoutTicks = 200)
+    public static void raidBossesRegistered(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.raidBossesRegistered(helper);
+    }
+
+    @GameTest(template = EMPTY, batch = "raid_level", timeoutTicks = 200)
+    public static void raidLevelFollowsConfig(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.raidLevelFollowsConfig(helper);
+    }
+
+    @GameTest(template = EMPTY, batch = "raid_reward")
+    public static void bossIsNeverRewarded(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.bossIsNeverRewarded(helper);
+    }
+
+    @GameTest(template = EMPTY, batch = "raid_crystal")
+    public static void featurePlacesRaidCrystal(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.featurePlacesRaidCrystal(helper);
+    }
+
+    @GameTest(template = EMPTY, batch = "raid_end_portal", timeoutTicks = 600)
+    public static void dragonRaidOpensEndPortal(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.dragonRaidOpensEndPortal(helper);
+    }
 }
