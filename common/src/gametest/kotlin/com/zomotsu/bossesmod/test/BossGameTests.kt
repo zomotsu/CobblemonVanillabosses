@@ -1,0 +1,271 @@
+package com.zomotsu.bossesmod.test
+
+import com.cobblemon.mod.common.api.pokeball.PokeBalls
+import com.cobblemon.mod.common.api.pokemon.PokemonProperties
+import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
+import com.cobblemon.mod.common.util.party
+import com.mojang.authlib.GameProfile
+import com.zomotsu.bossesmod.Platform
+import com.zomotsu.bossesmod.battle.BossBattleManager
+import io.netty.channel.embedded.EmbeddedChannel
+import net.minecraft.core.BlockPos
+import net.minecraft.gametest.framework.GameTestHelper
+import net.minecraft.network.Connection
+import net.minecraft.network.chat.Component
+import net.minecraft.network.protocol.PacketFlow
+import net.minecraft.network.protocol.game.ServerboundInteractPacket
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.server.network.CommonListenerCookie
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.effect.MobEffectInstance
+import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.EntityType
+import net.minecraft.world.entity.Mob
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon
+import net.minecraft.world.entity.item.ItemEntity
+import net.minecraft.world.entity.monster.ElderGuardian
+import net.minecraft.world.phys.Vec3
+import java.util.UUID
+
+/**
+ * Game test scenarios shared by NeoForge and Fabric: each loader runs them through its own test holder, so the same
+ * checks prove that both loaders' hooks (events on NeoForge; Fabric API callbacks and mixins on Fabric) keep a boss
+ * in a turn-based battle from losing or regaining health outside the battle.
+ */
+object BossGameTests {
+
+    /**
+     * Prepares the test player's connection before it joins. NeoForge sets this to mark the connection as a
+     * fully negotiated NeoForge client, because it refuses to send mod payloads (Cobblemon's) to any other.
+     */
+    /** System messages each test player got, by player. */
+    private val messages = java.util.concurrent.ConcurrentHashMap<UUID, List<String>>()
+
+    /** The connection of each test player, to disconnect it. */
+    private val connections = java.util.concurrent.ConcurrentHashMap<UUID, Connection>()
+
+    @JvmStatic
+    var prepareConnection: (Connection) -> Unit = {}
+
+    /**
+     * The whole life of a battle with one boss: the player starts it by right-clicking the boss (a real interact
+     * packet), then, while it lasts, the boss takes no damage, cannot be killed by /kill-style damage, does not heal,
+     * a Poke Ball thrown at it comes back to the player, and (Elder Guardian) the player gets no Mining Fatigue.
+     * Once the battle is over, damage goes through again.
+     */
+    fun battleProtectsBoss(helper: GameTestHelper, type: EntityType<out Mob>) {
+        lateinit var boss: Mob
+        lateinit var player: ServerPlayer
+        lateinit var ball: EmptyPokeBallEntity
+        var ballItem: net.minecraft.world.item.Item? = null
+
+        helper.runAtTickTime(1) {
+            boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+            player = testPlayer(helper)
+        }
+
+        // The boss ticks with its AI first, as in a real world (the dragon places its body parts on its first tick).
+        helper.runAtTickTime(3) {
+            placeNextTo(player, boss, 1.0)
+
+            player.connection.handleInteract(
+                ServerboundInteractPacket.createInteractionPacket(boss, false, InteractionHand.MAIN_HAND)
+            )
+            helper.assertTrue(BossBattleManager.isBattleActive(boss), "${name(boss)}: battle did not start on interact")
+            helper.assertTrue(boss.isNoAi, "${name(boss)}: not frozen in battle")
+
+            val health = boss.health
+            val source = helper.level.damageSources().playerAttack(player)
+            if (boss is EnderDragon) {
+                // EnderDragon.hurt(part, ...) returns true even when the damage itself is cancelled: check the health.
+                val dragon = boss as EnderDragon
+                boss.hurt(source, 10f)
+                dragon.subEntities[0].hurt(source, 10f)
+            } else {
+                helper.assertFalse(boss.hurt(source, 10f), "${name(boss)}: hurt() returned true in battle")
+                // LivingEntity.kill() is damage too (the dragon overrides it and removes itself).
+                boss.kill()
+                helper.assertTrue(boss.isAlive, "${name(boss)}: kill() went through in battle")
+            }
+            helper.assertTrue(boss.health == health, "${name(boss)}: health ${boss.health}, was $health")
+
+            boss.health = boss.maxHealth - 20f
+            boss.heal(10f)
+            helper.assertTrue(boss.health == boss.maxHealth - 20f, "${name(boss)}: healed in battle to ${boss.health}")
+            boss.health = health
+
+            if (boss is ElderGuardian) {
+                helper.assertFalse(
+                    player.addEffect(MobEffectInstance(MobEffects.DIG_SLOWDOWN, 200, 2)),
+                    "Mining Fatigue applied during the Elder Guardian battle"
+                )
+                helper.assertTrue(
+                    player.addEffect(MobEffectInstance(MobEffects.MOVEMENT_SPEED, 200)),
+                    "other effects are blocked too"
+                )
+            }
+
+            // A Poke Ball dropped onto the boss from just above (nothing else in the way).
+            ball = EmptyPokeBallEntity(PokeBalls.POKE_BALL, helper.level, player)
+            ballItem = ball.item.item
+            val target = if (boss is EnderDragon) (boss as EnderDragon).subEntities[2].boundingBox else boss.boundingBox
+            val center = target.center
+            val start = Vec3(center.x, target.maxY + 0.4, center.z)
+            ball.moveTo(start.x, start.y, start.z)
+            ball.deltaMovement = Vec3(0.0, -0.8, 0.0)
+            helper.assertTrue(helper.level.addFreshEntity(ball), "could not throw the ball")
+        }
+
+        helper.runAtTickTime(25) {
+            helper.assertTrue(ball.isRemoved, "${name(boss)}: the Poke Ball was not stopped: at ${ball.position()}, boss box ${boss.boundingBox}")
+            helper.assertTrue(
+                messages[player.uuid].orEmpty().any { it == Component.translatable("cobblemon_vanilla_bosses.battle.cannot_catch").string },
+                "${name(boss)}: no \"cannot be caught\" message, got ${messages[player.uuid]}; ball removed as ${ball.removalReason} at ${ball.position()}, boss box ${boss.boundingBox}, items: " +
+                    helper.level.getEntitiesOfClass(ItemEntity::class.java, boss.boundingBox.inflate(30.0)).map { "${it.item} at ${it.position()}" }
+            )
+            helper.assertTrue(boss.isAlive, "${name(boss)}: died from the Poke Ball")
+            val returned = helper.level.getEntitiesOfClass(ItemEntity::class.java, player.boundingBox.inflate(2.0, 12.0, 2.0))
+                .any { it.item.item == ballItem }
+            helper.assertTrue(returned, "${name(boss)}: the Poke Ball was not returned to the player at ${player.position()}; items: " +
+                    helper.level.getEntitiesOfClass(ItemEntity::class.java, boss.boundingBox.inflate(30.0)).map { "${it.item} at ${it.position()}" })
+
+            val active = BossBattleManager.getActiveBattle(boss)
+            helper.assertTrue(active != null, "${name(boss)}: battle ended on its own")
+            BossBattleManager.forceEndBattleOnDisconnectOrUnload(active!!, healBoss = false, reason = "test")
+            helper.assertFalse(BossBattleManager.isBattleActive(boss), "${name(boss)}: battle still active")
+            helper.assertFalse(boss.isNoAi, "${name(boss)}: still frozen after the battle")
+            helper.assertFalse(Platform.get().hasFrozenMarker(boss), "${name(boss)}: frozen marker left")
+
+            val health = boss.health
+            val source = helper.level.damageSources().playerAttack(player)
+            helper.assertTrue(boss.hurt(source, 10f), "${name(boss)}: no damage after the battle")
+            helper.assertTrue(boss.health < health, "${name(boss)}: health unchanged after the battle")
+            if (boss is ElderGuardian) {
+                helper.assertTrue(
+                    player.addEffect(MobEffectInstance(MobEffects.DIG_SLOWDOWN, 200, 2)),
+                    "Mining Fatigue still blocked after the battle"
+                )
+            }
+
+            cleanUp(boss, player)
+            helper.succeed()
+        }
+    }
+
+    /** The player logging out mid-battle ends it and unfreezes the boss. */
+    fun logoutEndsBattle(helper: GameTestHelper, type: EntityType<out Mob>) {
+        helper.runAtTickTime(1) {
+            val boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+            val player = startBattle(helper, boss)
+            disconnect(player)
+            helper.assertFalse(BossBattleManager.isBattleActive(boss), "${name(boss)}: battle survived the logout")
+            helper.assertFalse(boss.isNoAi, "${name(boss)}: still frozen after the logout")
+            boss.discard()
+            helper.succeed()
+        }
+    }
+
+    /** The player dying mid-battle ends it. */
+    fun deathEndsBattle(helper: GameTestHelper, type: EntityType<out Mob>) {
+        helper.runAtTickTime(1) {
+            val boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+            val player = startBattle(helper, boss)
+            player.hurt(helper.level.damageSources().genericKill(), Float.MAX_VALUE)
+            helper.assertTrue(player.isDeadOrDying, "the player did not die")
+            helper.assertFalse(BossBattleManager.isBattleActive(boss), "${name(boss)}: battle survived the death")
+            cleanUp(boss, player)
+            helper.succeed()
+        }
+    }
+
+    /** The boss leaving the level (unloaded, removed) mid-battle ends it. */
+    fun bossRemovalEndsBattle(helper: GameTestHelper, type: EntityType<out Mob>) {
+        helper.runAtTickTime(1) {
+            val boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+            val player = startBattle(helper, boss)
+            boss.discard()
+            helper.assertFalse(BossBattleManager.isBattleActive(boss), "${name(boss)}: battle survived the removal")
+            disconnect(player)
+            helper.succeed()
+        }
+    }
+
+    /** A boss saved mid-battle (frozen, with the marker) is unfrozen when it comes back into the level. */
+    fun staleFreezeIsReleased(helper: GameTestHelper, type: EntityType<out Mob>) {
+        helper.runAtTickTime(1) {
+            val boss = type.create(helper.level)!!
+            boss.isNoAi = true
+            Platform.get().setFrozenMarker(boss, true)
+            val pos = helper.absolutePos(BlockPos(1, 1, 1))
+            boss.moveTo(pos.x + 0.5, pos.y.toDouble(), pos.z + 0.5)
+            helper.assertTrue(helper.level.addFreshEntity(boss), "could not spawn ${name(boss)}")
+            helper.assertFalse(boss.isNoAi, "${name(boss)}: stale freeze kept")
+            helper.assertFalse(Platform.get().hasFrozenMarker(boss), "${name(boss)}: marker kept")
+            boss.discard()
+            helper.succeed()
+        }
+    }
+
+    private fun startBattle(helper: GameTestHelper, boss: Mob): ServerPlayer {
+        val player = testPlayer(helper)
+        placeNextTo(player, boss, 1.0)
+        player.connection.handleInteract(
+            ServerboundInteractPacket.createInteractionPacket(boss, false, InteractionHand.MAIN_HAND)
+        )
+        helper.assertTrue(BossBattleManager.isBattleActive(boss), "${name(boss)}: battle did not start")
+        return player
+    }
+
+    private fun spawnBoss(helper: GameTestHelper, type: EntityType<out Mob>, relative: BlockPos): Mob {
+        val boss = type.create(helper.level) ?: error("cannot create $type")
+        val pos = helper.absolutePos(relative)
+        boss.moveTo(pos.x + 0.5, pos.y.toDouble(), pos.z + 0.5)
+        helper.assertTrue(helper.level.addFreshEntity(boss), "could not spawn ${name(boss)}")
+        return boss
+    }
+
+    /** Puts the player on the side of the boss, [gap] blocks from its box, in reach for an interaction. */
+    private fun placeNextTo(player: ServerPlayer, boss: Mob, gap: Double) {
+        val box = boss.boundingBox
+        player.teleportTo(box.maxX + gap + player.bbWidth / 2, box.minY, box.center.z)
+    }
+
+    /** A server player in the player list, with one Pokemon, whose packets go nowhere because there is no client. */
+    private fun testPlayer(helper: GameTestHelper): ServerPlayer {
+        val server = helper.level.server
+        val cookie = CommonListenerCookie.createInitial(GameProfile(UUID.randomUUID(), "boss-tester"), false)
+        val player = object : ServerPlayer(server, helper.level, cookie.gameProfile(), cookie.clientInformation()) {
+            override fun isSpectator(): Boolean = false
+            override fun isCreative(): Boolean = false
+            override fun sendSystemMessage(component: Component) {
+                messages[uuid] = messages.getOrDefault(uuid, emptyList()) + component.string
+                super.sendSystemMessage(component)
+            }
+        }
+        val connection = Connection(PacketFlow.SERVERBOUND)
+        EmbeddedChannel(connection)
+        prepareConnection(connection)
+        connections[player.uuid] = connection
+        server.playerList.placeNewPlayer(connection, player, cookie)
+        player.party().add(PokemonProperties.parse("pikachu level=50").create())
+        return player
+    }
+
+    private fun cleanUp(boss: Mob, player: ServerPlayer) {
+        boss.discard()
+        disconnect(player)
+    }
+
+    /**
+     * Disconnects the player as the server does when a connection is lost: the connection closes, then the server
+     * handles the disconnection (Fabric fires its DISCONNECT event there; NeoForge its logout event in the
+     * PlayerList.remove that follows).
+     */
+    private fun disconnect(player: ServerPlayer) {
+        val connection = connections.remove(player.uuid) ?: return
+        connection.disconnect(Component.literal("test over"))
+        connection.handleDisconnection()
+    }
+
+    private fun name(boss: Mob): String = boss.type.description.string
+}

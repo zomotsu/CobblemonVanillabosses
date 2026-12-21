@@ -1,0 +1,9 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+
+[[mods]]
+modId="cobblemon_vanilla_bosses_test"
+version="1.0.0"
+displayName="Cobblemon Vanilla Bosses Tests"
+description='''Development-only checks.'''

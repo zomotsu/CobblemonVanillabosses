@@ -1,0 +1,163 @@
+package com.zomotsu.bossesmod.event
+
+import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
+import com.cobblemon.mod.common.util.party
+import com.zomotsu.bossesmod.CobblemonVanillaBosses
+import com.zomotsu.bossesmod.battle.BossBattleManager
+import com.zomotsu.bossesmod.config.BossesConfig
+import com.zomotsu.bossesmod.network.BossNetwork
+import com.zomotsu.bossesmod.util.BossUtils
+import net.minecraft.core.Holder
+import net.minecraft.network.chat.Component
+import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.effect.MobEffect
+import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.Mob
+import net.minecraft.world.entity.item.ItemEntity
+import net.minecraft.world.entity.monster.ElderGuardian
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.entity.projectile.Projectile
+import net.minecraft.world.level.Level
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.EntityHitResult
+import net.minecraft.world.phys.HitResult
+
+/**
+ * Реакции мода на игровые события, без API загрузчика. NeoForge (NeoForgeBossEvents) и Fabric (BossesFabric и
+ * миксины в fabric/) вызывают эти функции из своих событий; возвращаемое значение говорит, отменить ли событие.
+ */
+object BossEventListener {
+
+    private var aggroTickCounter = 0
+
+    /** В конце каждого серверного тика. */
+    fun onServerTick(server: MinecraftServer) {
+        BossBattleManager.tick()
+
+        if (BossesConfig.AUTO_START_ON_AGGRO.get()) {
+            aggroTickCounter++
+            if (aggroTickCounter >= 20) {
+                aggroTickCounter = 0
+                checkAutoAggro(server)
+            }
+        }
+    }
+
+    private fun checkAutoAggro(server: MinecraftServer) {
+        val radius = BossesConfig.AGGRO_RADIUS.get()
+
+        for (player in server.playerList.players) {
+            if (!player.isAlive || player.isSpectator) continue
+            val party = player.party()
+            if (party.none { it.currentHealth > 0 }) continue
+
+            val box = AABB.ofSize(player.position(), radius * 2, radius * 2, radius * 2)
+            val nearbyLiving = player.level().getEntitiesOfClass(LivingEntity::class.java, box)
+
+            for (living in nearbyLiving) {
+                val boss = BossUtils.resolveBossEntity(living) ?: continue
+                if (BossBattleManager.canStartBattle(player, boss, silent = true)) {
+                    BossBattleManager.startBattle(player, boss, silent = true)
+                    break
+                }
+            }
+        }
+    }
+
+    /** Сущность получает урон. true — отменить урон: босс в пошаговом бою получает урон только от самого боя. */
+    fun shouldCancelDamage(entity: LivingEntity): Boolean {
+        val boss = BossUtils.resolveBossEntity(entity) ?: return false
+        return BossBattleManager.isBattleActive(boss) && !BossBattleManager.isExecutingLethalStrike
+    }
+
+    /** Сущность лечится. true — отменить лечение: босс в бою не восстанавливает HP. */
+    fun shouldCancelHeal(entity: LivingEntity): Boolean {
+        val boss = BossUtils.resolveBossEntity(entity) ?: return false
+        return BossBattleManager.isBattleActive(boss)
+    }
+
+    /** Эффект накладывается на сущность. true — не накладывать: усталость Древнего стража во время боя с ним. */
+    fun shouldBlockEffect(entity: LivingEntity, effect: Holder<MobEffect>?): Boolean {
+        val player = entity as? ServerPlayer ?: return false
+        if (effect != MobEffects.DIG_SLOWDOWN) return false
+        val active = BossBattleManager.getActiveBattleByPlayer(player) ?: return false
+        return active.boss is ElderGuardian
+    }
+
+    /** Снаряд во что-то попал. true — отменить попадание: покебол в босса возвращается игроку. */
+    fun onProjectileImpact(projectile: Projectile, hitResult: HitResult): Boolean {
+        if (projectile !is EmptyPokeBallEntity) return false
+        if (hitResult !is EntityHitResult) return false
+
+        BossUtils.resolveBossEntity(hitResult.entity) ?: return false
+
+        projectile.discard()
+
+        val owner = projectile.owner
+        if (owner is ServerPlayer) {
+            owner.sendSystemMessage(
+                Component.translatable("cobblemon_vanilla_bosses.battle.cannot_catch")
+            )
+            if (!owner.isCreative) {
+                val itemStack = projectile.item
+                val itemEntity = ItemEntity(owner.level(), owner.x, owner.y, owner.z, itemStack)
+                owner.level().addFreshEntity(itemEntity)
+            }
+        }
+        return true
+    }
+
+    /** Игрок взаимодействует с сущностью (не с точкой на ней). true — взаимодействие поглощено: начался бой. */
+    fun onPlayerInteractEntity(player: Player, hand: InteractionHand, target: Entity): Boolean {
+        // Событие приходит отдельно для каждой руки — обрабатываем только главную, чтобы не дублировать сообщения
+        if (hand != InteractionHand.MAIN_HAND) return false
+        val serverPlayer = player as? ServerPlayer ?: return false
+        val boss = BossUtils.resolveBossEntity(target) ?: return false
+
+        return BossBattleManager.canStartBattle(serverPlayer, boss) && BossBattleManager.startBattle(serverPlayer, boss)
+    }
+
+    fun onPlayerLoggedOut(player: ServerPlayer) {
+        val active = BossBattleManager.getActiveBattleByPlayer(player) ?: return
+        BossBattleManager.forceEndBattleOnDisconnectOrUnload(active, healBoss = true, reason = "player_logout")
+    }
+
+    /** Умерла сущность; важна только смерть игрока посреди боя. */
+    fun onLivingDeath(entity: LivingEntity) {
+        val player = entity as? ServerPlayer ?: return
+        val active = BossBattleManager.getActiveBattleByPlayer(player) ?: return
+        BossBattleManager.forceEndBattleOnDisconnectOrUnload(active, healBoss = true, reason = "player_death")
+    }
+
+    fun onPlayerLoggedIn(player: ServerPlayer) {
+        BossNetwork.syncWorldBattleFlags(player)
+    }
+
+    /**
+     * Босс, сохранённый посреди боя (автосейв + краш, выгрузка чанка), загружается с NoAI и нашим маркером.
+     * Активного боя с ним уже нет — снимаем заморозку, иначе он навсегда остался бы неподвижным
+     * (а Эндер Дракон без ИИ застревает в фазе DYING и становится неубиваемым).
+     */
+    fun onEntityJoinLevel(entity: Entity, level: Level) {
+        if (level.isClientSide) return
+        val mob = entity as? Mob ?: return
+        if (BossBattleManager.releaseStaleFreeze(mob)) {
+            CobblemonVanillaBosses.LOGGER.info(
+                "[BossBattle] Released stale battle freeze on {} ({})",
+                mob.type.description.string,
+                mob.uuid
+            )
+        }
+    }
+
+    fun onEntityLeaveLevel(entity: Entity, level: Level) {
+        if (level.isClientSide) return
+        val boss = BossUtils.resolveBossEntity(entity) ?: return
+        val active = BossBattleManager.getActiveBattle(boss) ?: return
+        BossBattleManager.forceEndBattleOnDisconnectOrUnload(active, healBoss = false, reason = "boss_leave_level")
+    }
+}

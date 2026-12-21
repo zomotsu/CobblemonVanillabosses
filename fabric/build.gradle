@@ -1,0 +1,129 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap'
+    id 'org.jetbrains.kotlin.jvm'
+}
+
+base {
+    archivesName = "${mod_id}-fabric"
+}
+
+kotlin {
+    jvmToolchain(21)
+    // Same module name as the NeoForge jar.
+    compilerOptions.moduleName = mod_id
+}
+
+def common = project(':common')
+
+sourceSets {
+    main {
+        java.srcDir common.file('src/main/java')
+        kotlin.srcDir common.file('src/main/kotlin')
+        resources.srcDir common.file('src/main/resources')
+    }
+}
+
+repositories {
+    maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.layered {
+        officialMojangMappings()
+        parchment("org.parchmentmc.data:parchment-${parchment_minecraft_version}:${parchment_mappings_version}@zip")
+    }
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    modImplementation "net.fabricmc:fabric-language-kotlin:${fabric_kotlin_version}"
+
+    // The NeoForge config system on Fabric. Bundled inside the jar, so players do not install it separately.
+    modImplementation "fuzs.forgeconfigapiport:forgeconfigapiport-fabric:${forge_config_api_port_version}"
+    include "fuzs.forgeconfigapiport:forgeconfigapiport-fabric:${forge_config_api_port_version}"
+
+    modCompileOnly("com.cobblemon:fabric:${cobblemon_fabric_version}") { transitive = false }
+    modCompileOnly files(rootProject.file('references/mod-jars/cobblemonraiddens-fabric-0.14.10+1.21.1.jar'))
+
+    // Only for trying the mod in a dev client: the "Mods" button with the config screen.
+    modLocalRuntime "com.terraformersmc:modmenu:${modmenu_version}"
+}
+
+processResources {
+    var replaceProperties = [
+            mod_id               : mod_id,
+            mod_name             : mod_name,
+            mod_license          : mod_license,
+            mod_version          : mod_version,
+            fabric_loader_version: fabric_loader_version,
+    ]
+    inputs.properties replaceProperties
+    filesMatching('fabric.mod.json') {
+        expand replaceProperties
+    }
+}
+
+// Ship the license inside the mod jar, as the NeoForge jar does.
+tasks.named('jar', Jar).configure {
+    from(rootProject.file('LICENSE')) {
+        rename { "LICENSE_${mod_id}" }
+    }
+}
+
+configurations {
+    // Jars as players install them (not remapped to dev names), for the production test server and client.
+    prodMods { transitive = false }
+}
+
+// Game tests on a real (production) Fabric server with the remapped jars: ./gradlew :fabric:prodGametest
+// (Cobblemon does not start in the Loom dev environment: its Kotlin metadata names unmapped classes.)
+// The scenarios are shared with NeoForge (common/src/gametest); this project adds the Fabric test entry point.
+sourceSets {
+    gametest {
+        kotlin.srcDir common.file('src/gametest/kotlin')
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
+dependencies {
+    prodMods "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    // Not part of the Fabric API jar that players install.
+    prodMods "net.fabricmc.fabric-api:fabric-gametest-api-v1:2.0.6+6fc22b9919"
+    prodMods("com.cobblemon:fabric:${cobblemon_fabric_version}") { transitive = false }
+    prodMods "net.fabricmc:fabric-language-kotlin:${fabric_kotlin_version}"
+    prodMods "com.terraformersmc:modmenu:${modmenu_version}"
+}
+
+var gametestJar = tasks.register('gametestJar', Jar) {
+    archiveClassifier = 'gametest-dev'
+    from sourceSets.gametest.output
+}
+
+var remapGametestJar = tasks.register('remapGametestJar', net.fabricmc.loom.task.RemapJarTask) {
+    inputFile = gametestJar.flatMap { it.archiveFile }
+    archiveClassifier = 'gametest'
+    classpath.from(sourceSets.gametest.compileClasspath)
+}
+
+tasks.register('prodGametest', net.fabricmc.loom.task.prod.ServerProductionRunTask) {
+    group = 'verification'
+    description = 'Runs the game tests on a production Fabric server with Cobblemon.'
+    installerVersion = '1.1.0'
+    loaderVersion = fabric_loader_version
+    minecraftVersion = minecraft_version
+    mods.from(tasks.named('remapJar'))
+    mods.from(remapGametestJar)
+    mods.from(configurations.prodMods.filter { !it.name.startsWith('modmenu') })
+    jvmArgs.add('-Dfabric-api.gametest')
+    jvmArgs.add("-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get().asFile}/gametest-report.xml")
+    runDir = project.layout.buildDirectory.dir('prodGametest')
+}
+
+// A production Fabric client with Cobblemon, Mod Menu and this mod, for checking the client side by hand.
+tasks.register('prodClient', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+    group = 'verification'
+    description = 'Starts a production Fabric client with Cobblemon and this mod.'
+    mods.from(tasks.named('remapJar'))
+    mods.from(configurations.prodMods.filter { !it.name.startsWith('fabric-gametest-api') })
+    runDir = project.layout.buildDirectory.dir('prodClient')
+}

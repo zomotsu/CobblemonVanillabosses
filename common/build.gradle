@@ -1,0 +1,34 @@
+// Code shared by NeoForge and Fabric. This project exists for the IDE: the loader projects compile these
+// sources again into their own jars, and the Fabric build is what proves the code uses no NeoForge API.
+// (Compiled against NeoForge because the config class, ModConfigSpec, comes from it;
+// on Fabric, Forge Config API Port ships the same class.)
+plugins {
+    id 'net.neoforged.moddev'
+    id 'org.jetbrains.kotlin.jvm'
+}
+
+base {
+    archivesName = "${mod_id}-common"
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+neoForge {
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+}
+
+dependencies {
+    compileOnly "thedarkcolour:kotlinforforge-neoforge:5.13.0"
+    compileOnly "maven.modrinth:cobblemon:xsVHrAsY"
+    compileOnly files(rootProject.file('references/mod-jars/cobblemonraiddens-neoforge-0.14.4-1.21.1.jar'))
+}
+
+// Nothing to publish from here: the NeoForge and Fabric jars contain this code.
+tasks.named('jar') { enabled = false }

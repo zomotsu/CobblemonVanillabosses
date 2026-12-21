@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "cobblemon_vanilla_bosses_test",
+  "version": "1.0.0",
+  "name": "Cobblemon Vanilla Bosses Tests",
+  "description": "Development-only checks of the Fabric build.",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": ["com.zomotsu.bossesmod.test.FabricBossGameTests"]
+  },
+  "depends": {
+    "cobblemon_vanilla_bosses": "*",
+    "fabric-gametest-api-v1": "*"
+  }
+}

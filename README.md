@@ -6,7 +6,7 @@ The Wither, the Warden, the Ender Dragon and the Elder Guardian can be challenge
 sword. Each boss has its own types, ability and moves, and its level follows your party. Win the battle and the boss
 dies as usual, with its normal drops (the Ender Dragon also opens the exit portal).
 
-For Minecraft 1.21.1 on NeoForge.
+For Minecraft 1.21.1 on NeoForge and Fabric.
 
 ## Features
 
@@ -35,12 +35,14 @@ For Minecraft 1.21.1 on NeoForge.
 | Mod | Version | |
 |---|---|---|
 | Minecraft | 1.21.1 | required |
-| NeoForge | 21.1.267+ | required |
-| Kotlin for Forge | 5.x | required |
+| NeoForge 21.1.267+ with Kotlin for Forge 5.x, **or** Fabric Loader 0.19.5+ with Fabric API and Fabric Language Kotlin | | required |
 | Cobblemon | 1.8.4 up to 1.9 | required |
 | Cobblemon Raid Dens | 0.14+ | optional |
 
 Needed on both the server and the clients.
+
+On Fabric the config uses Forge Config API Port, which is bundled inside the mod jar; Mod Menu shows the config
+screen.
 
 ## Configuration
 
@@ -54,8 +56,14 @@ Needed on both the server and the clients.
 Java 21.
 
 ```
-./gradlew build   # mod jar in build/libs
+./gradlew build                          # neoforge/build/libs and fabric/build/libs
+./gradlew :neoforge:runGameTestServer    # game tests on NeoForge
+./gradlew :fabric:prodGametest           # the same game tests on a production Fabric server with Cobblemon
 ```
+
+The code shared by both loaders is in `common/`; `neoforge/` and `fabric/` hold only the entry points and
+loader-specific hooks. Cobblemon Raid Dens is not on Maven: put its jars in `references/mod-jars/`
+(`cobblemonraiddens-neoforge-0.14.4-1.21.1.jar`, `cobblemonraiddens-fabric-0.14.10+1.21.1.jar`).
 
 ## License
 
