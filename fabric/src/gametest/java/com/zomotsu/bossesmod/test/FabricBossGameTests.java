@@ -87,4 +87,9 @@ public final class FabricBossGameTests implements FabricGameTest {
     public void dragonRaidOpensEndPortal(GameTestHelper helper) {
         RaidDensGameTests.INSTANCE.dragonRaidOpensEndPortal(helper);
     }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "level_cap")
+    public void bossAboveLevelCap(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossAboveLevelCap(helper);
+    }
 }

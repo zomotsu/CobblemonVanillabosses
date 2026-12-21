@@ -35,7 +35,7 @@ For Minecraft 1.21.1 on NeoForge and Fabric.
 | Mod | Version | |
 |---|---|---|
 | Minecraft | 1.21.1 | required |
-| NeoForge 21.1.267+ with Kotlin for Forge 5.x, **or** Fabric Loader 0.19.5+ with Fabric API and Fabric Language Kotlin | | required |
+| NeoForge 21.1.267+ with Kotlin for Forge 5.x, **or** Fabric Loader 0.17.2+ with Fabric API and Fabric Language Kotlin | | required |
 | Cobblemon | 1.8.4 up to 1.9 | required |
 | Cobblemon Raid Dens | 0.14+ | optional |
 

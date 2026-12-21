@@ -5,6 +5,11 @@
   "name": "${mod_name}",
   "description": "Fight the Wither, the Warden, the Ender Dragon and the Elder Guardian in turn-based Cobblemon battles. With Cobblemon Raid Dens installed, the four bosses also appear as raids from their own crystals.",
   "authors": ["Zomotsu"],
+  "contact": {
+    "homepage": "https://github.com/zomotsu/CobblemonVanillabosses",
+    "sources": "https://github.com/zomotsu/CobblemonVanillabosses",
+    "issues": "https://github.com/zomotsu/CobblemonVanillabosses/issues"
+  },
   "license": "${mod_license}",
   "icon": "logo.png",
   "environment": "*",
@@ -17,9 +22,9 @@
     "${mod_id}.fabric.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=${fabric_loader_version}",
+    "fabricloader": ">=0.17.2",
     "fabric-api": "*",
-    "fabric-language-kotlin": "*",
+    "fabric-language-kotlin": ">=1.13.6",
     "minecraft": "~1.21.1",
     "java": ">=21",
     "cobblemon": ">=1.8.4 <1.9.0",

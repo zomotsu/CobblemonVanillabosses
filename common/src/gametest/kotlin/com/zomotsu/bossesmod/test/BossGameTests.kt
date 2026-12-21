@@ -7,6 +7,7 @@ import com.cobblemon.mod.common.util.party
 import com.mojang.authlib.GameProfile
 import com.zomotsu.bossesmod.Platform
 import com.zomotsu.bossesmod.battle.BossBattleManager
+import com.zomotsu.bossesmod.util.BossUtils
 import io.netty.channel.embedded.EmbeddedChannel
 import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTestHelper
@@ -153,6 +154,19 @@ object BossGameTests {
     }
 
     /** The player logging out mid-battle ends it and unfreezes the boss. */
+    /**
+     * PokemonMixin and PokemonPropertiesMixin: a boss may go past the Cobblemon level cap (100), other species may not.
+     */
+    fun bossAboveLevelCap(helper: GameTestHelper) {
+        val boss = PokemonProperties.parse("${BossUtils.WITHER_SPECIES_ID} level=150").create()
+        helper.assertTrue(boss.level == 150, "a boss parsed at level 150 is level ${boss.level}")
+        boss.level = 160
+        helper.assertTrue(boss.level == 160, "a boss set to level 160 is level ${boss.level}")
+        val pikachu = PokemonProperties.parse("pikachu level=150").create()
+        helper.assertTrue(pikachu.level == 100, "pikachu parsed at level 150 is level ${pikachu.level}")
+        helper.succeed()
+    }
+
     fun logoutEndsBattle(helper: GameTestHelper, type: EntityType<out Mob>) {
         helper.runAtTickTime(1) {
             val boss = spawnBoss(helper, type, BlockPos(1, 1, 1))

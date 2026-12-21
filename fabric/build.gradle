@@ -11,6 +11,9 @@ kotlin {
     jvmToolchain(21)
     // Same module name as the NeoForge jar.
     compilerOptions.moduleName = mod_id
+    // Cobblemon for Fabric ships Kotlin 2.2 (Fabric Language Kotlin 1.13.6): use nothing newer from the stdlib.
+    compilerOptions.apiVersion = org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_2
+    compilerOptions.languageVersion = org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_2
 }
 
 def common = project(':common')
@@ -54,7 +57,6 @@ processResources {
             mod_name             : mod_name,
             mod_license          : mod_license,
             mod_version          : mod_version,
-            fabric_loader_version: fabric_loader_version,
     ]
     inputs.properties replaceProperties
     filesMatching('fabric.mod.json') {
@@ -77,6 +79,8 @@ configurations {
 }
 
 // Game tests on a real (production) Fabric server with the remapped jars: ./gradlew :fabric:prodGametest
+// The oldest setup players can have: -PprodLoaderVersion=0.17.2 -PprodKotlinFromCobblemon (Fabric Loader 0.17.2,
+// only the Fabric Language Kotlin that Cobblemon bundles).
 // (Cobblemon does not start in the Loom dev environment: its Kotlin metadata names unmapped classes.)
 // The scenarios are shared with NeoForge (common/src/gametest); this project adds the Fabric test entry point.
 sourceSets {
@@ -111,11 +115,14 @@ tasks.register('prodGametest', net.fabricmc.loom.task.prod.ServerProductionRunTa
     group = 'verification'
     description = 'Runs the game tests on a production Fabric server with Cobblemon.'
     installerVersion = '1.1.0'
-    loaderVersion = fabric_loader_version
+    loaderVersion = (findProperty('prodLoaderVersion') ?: fabric_loader_version)
     minecraftVersion = minecraft_version
     mods.from(tasks.named('remapJar'))
     mods.from(remapGametestJar)
-    mods.from(configurations.prodMods.filter { !it.name.startsWith('modmenu') })
+    mods.from(configurations.prodMods.filter {
+        !it.name.startsWith('modmenu') &&
+                !(project.hasProperty('prodKotlinFromCobblemon') && it.name.startsWith('fabric-language-kotlin'))
+    })
     jvmArgs.add('-Dfabric-api.gametest')
     jvmArgs.add("-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get().asFile}/gametest-report.xml")
     runDir = project.layout.buildDirectory.dir('prodGametest')

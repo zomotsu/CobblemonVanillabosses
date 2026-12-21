@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## Cobblemon: Boss Battles 1.7.0
 
 ### Added
 - **Fabric version.** The mod now builds for both NeoForge and Fabric from one source tree (`common/`, `neoforge/`, `fabric/`). On Fabric the config is the same TOML file through Forge Config API Port (bundled), and the config screen opens from Mod Menu. Bosses in battle are protected the same way on both loaders: no damage, healing or death outside the turn-based battle, no Mining Fatigue from the Elder Guardian you are fighting, and Poke Balls thrown at a boss come back.
 - Game tests for the four bosses and the Raid Dens integration (raid bosses, raid level from the config, no boss rewards, raid crystals, the End portal after the dragon raid), run on both loaders.
+
+### Changed
+- The level cap override for bosses now uses MixinExtras `@ModifyExpressionValue` instead of `@Redirect`, so it works on Fabric Loader 0.17.2 and newer (the Fabric version requires 0.17.2+, as Cobblemon does).
 
 ## Cobblemon: Boss Battles 1.6.1
 

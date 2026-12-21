@@ -98,4 +98,9 @@ public final class NeoForgeBossGameTests {
     public static void dragonRaidOpensEndPortal(GameTestHelper helper) {
         RaidDensGameTests.INSTANCE.dragonRaidOpensEndPortal(helper);
     }
+
+    @GameTest(template = EMPTY, batch = "level_cap")
+    public static void bossAboveLevelCap(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossAboveLevelCap(helper);
+    }
 }
