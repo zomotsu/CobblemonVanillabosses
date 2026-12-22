@@ -92,4 +92,29 @@ public final class FabricBossGameTests implements FabricGameTest {
     public void bossAboveLevelCap(GameTestHelper helper) {
         BossGameTests.INSTANCE.bossAboveLevelCap(helper);
     }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "victory_wither", timeoutTicks = 4000)
+    public void witherVictory(GameTestHelper helper) {
+        BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.WITHER);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "victory_warden", timeoutTicks = 4000)
+    public void wardenVictory(GameTestHelper helper) {
+        BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.WARDEN);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "victory_ender_dragon", timeoutTicks = 4000)
+    public void enderDragonVictory(GameTestHelper helper) {
+        BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.ENDER_DRAGON);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "victory_elder_guardian", timeoutTicks = 4000)
+    public void elderGuardianVictory(GameTestHelper helper) {
+        BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.ELDER_GUARDIAN);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "defeat", timeoutTicks = 4000)
+    public void defeatFreesBoss(GameTestHelper helper) {
+        BossGameTests.INSTANCE.defeatFreesBoss(helper, EntityType.WARDEN);
+    }
 }

@@ -13,6 +13,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.network.Connection
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.contents.TranslatableContents
 import net.minecraft.network.protocol.PacketFlow
 import net.minecraft.network.protocol.game.ServerboundInteractPacket
 import net.minecraft.server.level.ServerPlayer
@@ -41,6 +42,9 @@ object BossGameTests {
      */
     /** System messages each test player got, by player. */
     private val messages = java.util.concurrent.ConcurrentHashMap<UUID, List<String>>()
+
+    /** Translation keys of those messages, by player. */
+    private val messageKeys = java.util.concurrent.ConcurrentHashMap<UUID, List<String>>()
 
     /** The connection of each test player, to disconnect it. */
     private val connections = java.util.concurrent.ConcurrentHashMap<UUID, Connection>()
@@ -179,6 +183,73 @@ object BossGameTests {
         }
     }
 
+    /** The player wins (decided by the battle engine): the boss dies in the world, and nobody is told of a defeat. */
+    fun victoryKillsBoss(helper: GameTestHelper, type: EntityType<out Mob>) {
+        lateinit var boss: Mob
+        lateinit var player: ServerPlayer
+        helper.runAtTickTime(1) {
+            boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+            player = startBattle(helper, boss)
+        }
+        afterBattle(helper, { boss }, ">forcewin p1") {
+            helper.assertFalse(BossBattleManager.isBattleActive(boss), "${name(boss)}: battle still active")
+            helper.assertTrue(boss.isDeadOrDying, "${name(boss)}: alive after the player won, health ${boss.health}")
+            val keys = messageKeys.getOrDefault(player.uuid, emptyList())
+            helper.assertTrue(keys.none { it.endsWith("boss_won") || it.endsWith("boss_fled") }, "messages: $keys")
+            cleanUp(boss, player)
+            helper.succeed()
+        }
+    }
+
+    /** The boss wins: it is free again with full health, the player is told so, and must wait before the next battle. */
+    fun defeatFreesBoss(helper: GameTestHelper, type: EntityType<out Mob>) {
+        lateinit var boss: Mob
+        lateinit var player: ServerPlayer
+        helper.runAtTickTime(1) {
+            boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+            player = startBattle(helper, boss)
+        }
+        afterBattle(helper, { boss }, ">forcewin p2") {
+            helper.assertFalse(BossBattleManager.isBattleActive(boss), "${name(boss)}: battle still active")
+            helper.assertTrue(boss.isAlive && !boss.isNoAi, "${name(boss)}: dead or still frozen after winning")
+            helper.assertTrue(boss.health == boss.maxHealth, "${name(boss)}: health ${boss.health}")
+            helper.assertFalse(BossBattleManager.canStartBattle(player, boss), "no cooldown after a defeat")
+            val keys = messageKeys.getOrDefault(player.uuid, emptyList())
+            helper.assertTrue(keys.any { it.endsWith("battle.boss_won") }, "messages: $keys")
+            helper.assertTrue(keys.none { it.endsWith("battle.boss_fled") }, "messages: $keys")
+            helper.assertTrue(keys.any { it.endsWith("battle.cooldown") }, "messages: $keys")
+            cleanUp(boss, player)
+            helper.succeed()
+        }
+    }
+
+    /**
+     * Sends [action] to the battle engine one second into the battle and runs [check] once the battle has ended.
+     * The engine and Cobblemon work in real time, but the test server runs its ticks as fast as it can: so this
+     * waits by the clock and slows the ticks down meanwhile.
+     */
+    private fun afterBattle(helper: GameTestHelper, boss: () -> Mob, action: String, check: () -> Unit) {
+        var started = 0L
+        var sent = false
+        var done = false
+        helper.onEachTick {
+            if (done || helper.tick < 2) return@onEachTick
+            if (started == 0L) started = System.currentTimeMillis()
+            val elapsed = System.currentTimeMillis() - started
+            val active = BossBattleManager.getActiveBattle(boss())
+            if (!sent && elapsed > 1000) {
+                (active ?: error("no battle with ${name(boss())}")).battle.writeShowdownAction(action)
+                sent = true
+            }
+            if (sent && (active == null || elapsed > 20000)) {
+                done = true
+                check()
+            } else {
+                Thread.sleep(10)
+            }
+        }
+    }
+
     /** The player dying mid-battle ends it. */
     fun deathEndsBattle(helper: GameTestHelper, type: EntityType<out Mob>) {
         helper.runAtTickTime(1) {
@@ -253,6 +324,9 @@ object BossGameTests {
             override fun isCreative(): Boolean = false
             override fun sendSystemMessage(component: Component) {
                 messages[uuid] = messages.getOrDefault(uuid, emptyList()) + component.string
+                (component.contents as? TranslatableContents)?.let {
+                    messageKeys[uuid] = messageKeys.getOrDefault(uuid, emptyList()) + it.key
+                }
                 super.sendSystemMessage(component)
             }
         }

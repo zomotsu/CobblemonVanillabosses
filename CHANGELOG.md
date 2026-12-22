@@ -1,5 +1,11 @@
 # Changelog
 
+## Cobblemon: Boss Battles 1.7.1
+
+### Fixed
+- The cooldown message and the "no conscious Pokémon" message are now translated (they were always in English).
+- Losing to a boss now says that the boss has won, instead of "The battle was interrupted!".
+
 ## Cobblemon: Boss Battles 1.7.0
 
 ### Added

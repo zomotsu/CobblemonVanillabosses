@@ -126,7 +126,7 @@ object BossBattleManager {
             if (!silent) {
                 val remainingSec = ((cd - System.currentTimeMillis()) / 1000).coerceAtLeast(1)
                 player.sendSystemMessage(
-                    Component.literal("You must wait $remainingSec seconds before challenging this boss again.")
+                    Component.translatable("cobblemon_vanilla_bosses.battle.cooldown", remainingSec)
                 )
             }
             return false
@@ -136,7 +136,7 @@ object BossBattleManager {
         if (party.none { it.currentHealth > 0 }) {
             if (!silent) {
                 player.sendSystemMessage(
-                    Component.literal("You have no conscious Pokémon to battle with!")
+                    Component.translatable("cobblemon_vanilla_bosses.battle.no_pokemon")
                 )
             }
             return false
@@ -183,7 +183,7 @@ object BossBattleManager {
         ).sortedBy { it.health <= 0 }
 
         if (playerTeam.isEmpty() || playerTeam.first().health <= 0) {
-            player.sendSystemMessage(Component.literal("You have no conscious Pokémon ready to battle!"))
+            player.sendSystemMessage(Component.translatable("cobblemon_vanilla_bosses.battle.no_pokemon"))
             return false
         }
 
@@ -329,8 +329,11 @@ object BossBattleManager {
         val cdSeconds = BossesConfig.FLEE_COOLDOWN_SECONDS.get()
         playerCooldowns[active.player.uuid] = System.currentTimeMillis() + (cdSeconds * 1000L)
 
+        val bossWon = event.battle.winners.any { it.uuid == active.boss.uuid }
         active.player.sendSystemMessage(
-            Component.translatable("cobblemon_vanilla_bosses.battle.boss_fled")
+            Component.translatable(
+                if (bossWon) "cobblemon_vanilla_bosses.battle.boss_won" else "cobblemon_vanilla_bosses.battle.boss_fled"
+            )
         )
     }
 

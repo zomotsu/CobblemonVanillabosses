@@ -103,4 +103,29 @@ public final class NeoForgeBossGameTests {
     public static void bossAboveLevelCap(GameTestHelper helper) {
         BossGameTests.INSTANCE.bossAboveLevelCap(helper);
     }
+
+    @GameTest(template = EMPTY, batch = "victory_wither", timeoutTicks = 4000)
+    public static void witherVictory(GameTestHelper helper) {
+        BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.WITHER);
+    }
+
+    @GameTest(template = EMPTY, batch = "victory_warden", timeoutTicks = 4000)
+    public static void wardenVictory(GameTestHelper helper) {
+        BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.WARDEN);
+    }
+
+    @GameTest(template = EMPTY, batch = "victory_ender_dragon", timeoutTicks = 4000)
+    public static void enderDragonVictory(GameTestHelper helper) {
+        BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.ENDER_DRAGON);
+    }
+
+    @GameTest(template = EMPTY, batch = "victory_elder_guardian", timeoutTicks = 4000)
+    public static void elderGuardianVictory(GameTestHelper helper) {
+        BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.ELDER_GUARDIAN);
+    }
+
+    @GameTest(template = EMPTY, batch = "defeat", timeoutTicks = 4000)
+    public static void defeatFreesBoss(GameTestHelper helper) {
+        BossGameTests.INSTANCE.defeatFreesBoss(helper, EntityType.WARDEN);
+    }
 }
