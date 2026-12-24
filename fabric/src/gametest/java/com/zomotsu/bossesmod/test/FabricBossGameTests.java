@@ -93,6 +93,11 @@ public final class FabricBossGameTests implements FabricGameTest {
         BossGameTests.INSTANCE.bossAboveLevelCap(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "level_cap")
+    public void settingsAreReadable(GameTestHelper helper) {
+        BossGameTests.INSTANCE.settingsAreReadable(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "victory_wither", timeoutTicks = 4000)
     public void witherVictory(GameTestHelper helper) {
         BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.WITHER);

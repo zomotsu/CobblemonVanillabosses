@@ -14,7 +14,7 @@ class CobblemonVanillaBossesFabricClient : ClientModInitializer {
 
     override fun onInitializeClient() {
         ConfigScreenFactoryRegistry.INSTANCE.register(CobblemonVanillaBosses.MODID) { modId, parent ->
-            ConfigurationScreen(modId, parent)
+            ConfigurationScreen(modId, parent, ::SettingsScreen)
         }
         ClientPlayNetworking.registerGlobalReceiver(WorldBattleFlagsPayload.TYPE) { payload, _ ->
             ClientWorldBattleFlags.apply(payload)

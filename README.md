@@ -51,6 +51,18 @@ screen.
   spawn chances, whether bosses join the general Tier 6/7 raid pool).
 - `config/cobblemon_vanilla_bosses_battles.json`: the battle stats of each boss (see above).
 
+  | Field | What it does |
+  |---|---|
+  | `primaryType`, `secondaryType` | the types of the boss; leave the second one empty (`""`) for a single type |
+  | `ability` | its ability, for example `levitate` |
+  | `moves` | up to four moves, for example `darkpulse` |
+  | `hpMultiplier` | health: `1.0` is normal, `2.0` is twice as much |
+  | `levelOffsetFromParty` | how many levels above the strongest Pokémon in the player's party |
+  | `minLevel`, `maxLevel` | the level is never below or above these; `maxLevel: 0` means no limit of its own |
+  | `fixedLevel` | always this level instead; `0` turns it off |
+  | `raidLevel` | level in a Raid Dens raid; `0` leaves the level to Raid Dens |
+  | `templateSpecies` | leave empty; advanced: a Pokémon species to take the battle data from |
+
 ## Building
 
 Java 21.

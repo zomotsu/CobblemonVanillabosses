@@ -7,6 +7,7 @@ import com.cobblemon.mod.common.util.party
 import com.mojang.authlib.GameProfile
 import com.zomotsu.bossesmod.Platform
 import com.zomotsu.bossesmod.battle.BossBattleManager
+import com.zomotsu.bossesmod.config.BossesConfig
 import com.zomotsu.bossesmod.util.BossUtils
 import io.netty.channel.embedded.EmbeddedChannel
 import net.minecraft.core.BlockPos
@@ -51,6 +52,31 @@ object BossGameTests {
 
     @JvmStatic
     var prepareConnection: (Connection) -> Unit = {}
+
+    /** Every option has a short name (the config screen cuts longer ones) and a description in both languages. */
+    fun settingsAreReadable(helper: GameTestHelper) {
+        for (lang in listOf("en_us", "ru_ru")) {
+            val file = "/assets/cobblemon_vanilla_bosses/lang/$lang.json"
+            val texts = checkNotNull(BossesConfig::class.java.getResourceAsStream(file)) { "no $file" }
+                .reader().use { com.google.gson.JsonParser.parseReader(it).asJsonObject }
+            readable(helper, texts, BossesConfig.SPEC.spec, lang)
+        }
+        helper.succeed()
+    }
+
+    private fun readable(
+        helper: GameTestHelper,
+        texts: com.google.gson.JsonObject,
+        spec: com.electronwill.nightconfig.core.UnmodifiableConfig,
+        lang: String
+    ) {
+        for ((name, value) in spec.valueMap()) {
+            val key = "cobblemon_vanilla_bosses.configuration.$name"
+            helper.assertTrue(texts.has(key) && texts.has("$key.tooltip"), "$lang: no text for $name")
+            helper.assertTrue(texts.get(key).asString.length <= 25, "$lang: too long: ${texts.get(key)}")
+            if (value is com.electronwill.nightconfig.core.UnmodifiableConfig) readable(helper, texts, value, lang)
+        }
+    }
 
     /**
      * The whole life of a battle with one boss: the player starts it by right-clicking the boss (a real interact

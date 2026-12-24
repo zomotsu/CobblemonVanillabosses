@@ -13,7 +13,7 @@ object NeoForgeClient {
     fun init(modContainer: ModContainer) {
         modContainer.registerExtensionPoint(
             IConfigScreenFactory::class.java,
-            IConfigScreenFactory { container, parent -> ConfigurationScreen(container, parent) }
+            IConfigScreenFactory { container, parent -> ConfigurationScreen(container, parent, ::SettingsScreen) }
         )
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut::class.java) { _ ->
             CobblemonVanillaBossesClient.onLoggingOut()

@@ -104,6 +104,11 @@ public final class NeoForgeBossGameTests {
         BossGameTests.INSTANCE.bossAboveLevelCap(helper);
     }
 
+    @GameTest(template = EMPTY, batch = "level_cap")
+    public static void settingsAreReadable(GameTestHelper helper) {
+        BossGameTests.INSTANCE.settingsAreReadable(helper);
+    }
+
     @GameTest(template = EMPTY, batch = "victory_wither", timeoutTicks = 4000)
     public static void witherVictory(GameTestHelper helper) {
         BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.WITHER);

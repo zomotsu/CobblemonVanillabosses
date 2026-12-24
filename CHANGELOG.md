@@ -1,5 +1,11 @@
 # Changelog
 
+## Cobblemon: Boss Battles 1.7.2
+
+### Changed
+- **Clearer settings screen.** Short names that fit on the screen, headings, and a plain description of every option (what On and Off do, what the number means, the default value). Russian descriptions were missing before. The config files and their values stay as they are.
+- README: a table of the fields in `cobblemon_vanilla_bosses_battles.json`.
+
 ## Cobblemon: Boss Battles 1.7.1
 
 ### Fixed
