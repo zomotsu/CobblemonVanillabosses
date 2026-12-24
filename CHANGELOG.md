@@ -1,5 +1,25 @@
 # Changelog
 
+## Cobblemon: Boss Battles 1.8.0
+
+### Added
+- **Bosses challenge you themselves.** When a boss hits a player who has Pokémon (a Wither skull, the Warden's sonic boom, the Dragon's breath), a battle starts and the player is not hurt. While no battle is possible (the pause after fleeing or losing, all your Pokémon fainted), the boss does not hurt you either, unless you hit it with weapons. Players without Pokémon fight the bosses as in vanilla. The option `bossAttackStartsBattle` turns this off.
+
+### Changed
+- **Longer, fairer boss battles in the world.** The bosses fell in a few hits, but also knocked out a Pokémon almost every turn. Now they have about twice the health and are closer in level to your party. The Elder Guardian is the easiest and the Ender Dragon the hardest; before, the Wither was harder than the Dragon.
+
+  | Boss | Health multiplier | Levels above the party | Lowest level | Highest level |
+  |---|---|---|---|---|
+  | Elder Guardian | 1.0 → 2.2 | 8 → 5 | 55 → 50 | 108 → 105 |
+  | Wither | 1.2 → 2.0 | 12 → 4 | 65 → 60 | 112 → 104 |
+  | Warden | 1.15 → 2.0 | 18 → 8 | 75 → 65 | 118 → 108 |
+  | Ender Dragon | 1.0 → 2.2 | 20 → 6 | 80 → 70 | 120 → 106 |
+
+- The Wither in the world uses Aura Sphere instead of Nasty Plot, which doubled its strength in one turn. Its raid keeps Nasty Plot.
+- The Elder Guardian has a fourth move, Power Gem, in the world and in its raid.
+- **Raid Dens:** the Ender Dragon raid is level 110 instead of 90 and has about 30% more health. The other three raids are as tough as before.
+- An existing `cobblemon_vanilla_bosses_battles.json` is updated on its own. What you changed stays: if you set the health or the levels of a boss, its health and levels are left alone. `hpMultiplier` also counts in raids, so a boss whose own value you keep has less health there than before.
+
 ## Cobblemon: Boss Battles 1.7.2
 
 ### Changed

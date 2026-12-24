@@ -22,6 +22,7 @@ object BossesConfig {
     val ELDER_GUARDIAN_RAID_ENABLED: ModConfigSpec.BooleanValue
     val ENDER_DRAGON_RAID_ACTIVATES_END_PORTAL: ModConfigSpec.BooleanValue
 
+    val BOSS_ATTACK_STARTS_BATTLE: ModConfigSpec.BooleanValue
     val AUTO_START_ON_AGGRO: ModConfigSpec.BooleanValue
     val AGGRO_RADIUS: ModConfigSpec.DoubleValue
 
@@ -64,6 +65,11 @@ object BossesConfig {
         BUILDER.pop()
 
         BUILDER.push("battle")
+
+        BOSS_ATTACK_STARTS_BATTLE = BUILDER
+            .comment("A boss that hits a player who has Pokemon starts a Cobblemon battle instead of hurting the player.")
+            .translation("cobblemon_vanilla_bosses.configuration.bossAttackStartsBattle")
+            .define("bossAttackStartsBattle", true)
 
         AUTO_START_ON_AGGRO = BUILDER
             .comment("Automatically start a Cobblemon battle when a player enters the boss's aggro range.")

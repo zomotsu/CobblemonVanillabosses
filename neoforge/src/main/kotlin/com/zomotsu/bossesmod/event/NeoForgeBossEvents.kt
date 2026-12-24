@@ -23,7 +23,9 @@ object NeoForgeBossEvents {
 
     @SubscribeEvent
     fun onLivingIncomingDamage(event: LivingIncomingDamageEvent) {
-        if (BossEventListener.shouldCancelDamage(event.entity)) event.isCanceled = true
+        if (BossEventListener.shouldCancelDamage(event.entity) ||
+            BossEventListener.shouldBossHitBecomeBattle(event.entity, event.source)
+        ) event.isCanceled = true
     }
 
     @SubscribeEvent

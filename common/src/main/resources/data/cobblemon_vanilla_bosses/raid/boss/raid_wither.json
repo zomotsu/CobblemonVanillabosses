@@ -13,7 +13,7 @@
   "raid_tier": "TIER_SIX",
   "raid_type": "DARK",
   "weight": 1.0,
-  "health_multi": 7,
+  "health_multi": 5,
   "multiplayer_health_multi": 1.08,
   "lives": 2,
   "raid_ai": "strong",

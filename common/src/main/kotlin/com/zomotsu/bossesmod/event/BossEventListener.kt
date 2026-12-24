@@ -12,6 +12,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionHand
+import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.effect.MobEffect
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.Entity
@@ -34,9 +35,20 @@ object BossEventListener {
 
     private var aggroTickCounter = 0
 
+    /** Кого какой босс ударил за этот тик. Бой начинается в конце тика, а не посреди атаки босса. */
+    private val hitPlayers = LinkedHashMap<ServerPlayer, LivingEntity>()
+
     /** В конце каждого серверного тика. */
     fun onServerTick(server: MinecraftServer) {
         BossBattleManager.tick()
+
+        if (hitPlayers.isNotEmpty()) {
+            val hits = hitPlayers.toMap()
+            hitPlayers.clear()
+            for ((player, boss) in hits) {
+                if (player.isAlive && !player.hasDisconnected()) BossBattleManager.startBattle(player, boss, silent = true)
+            }
+        }
 
         if (BossesConfig.AUTO_START_ON_AGGRO.get()) {
             aggroTickCounter++
@@ -72,6 +84,26 @@ object BossEventListener {
     fun shouldCancelDamage(entity: LivingEntity): Boolean {
         val boss = BossUtils.resolveBossEntity(entity) ?: return false
         return BossBattleManager.isBattleActive(boss) && !BossBattleManager.isExecutingLethalStrike
+    }
+
+    /**
+     * Босс ранит игрока. true — отменить урон: вместо него босс вызывает игрока на бой покемонами.
+     *
+     * Если бой сейчас невозможен (пауза после побега, команда без сил, босс уже сражается), урона тоже нет.
+     * Обычная драка остаётся, если покемонов у игрока нет совсем или если он сам бьёт босса, пока бой невозможен:
+     * иначе босса можно было бы убить мечом без риска.
+     */
+    fun shouldBossHitBecomeBattle(entity: LivingEntity, source: DamageSource): Boolean {
+        val player = entity as? ServerPlayer ?: return false
+        val boss = BossUtils.resolveBossEntity(source.entity ?: source.directEntity) ?: return false
+        if (!BossesConfig.BOSS_ATTACK_STARTS_BATTLE.get() || !BossUtils.isBossWorldBattleEnabled(boss)) return false
+        if (player.party().none()) return false
+
+        if (BossBattleManager.canStartBattle(player, boss, silent = true)) {
+            hitPlayers[player] = boss
+            return true
+        }
+        return BossBattleManager.getActiveBattleByPlayer(player) != null || boss.lastHurtByMob != player
     }
 
     /** Сущность лечится. true — отменить лечение: босс в бою не восстанавливает HP. */

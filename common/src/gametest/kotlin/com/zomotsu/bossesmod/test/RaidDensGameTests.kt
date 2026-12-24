@@ -87,6 +87,27 @@ object RaidDensGameTests {
     }
 
     /**
+     * hpMultiplier scales the raid bosses too, so health_multi in the raid JSON must match it: total health of a raid
+     * for one player stays about what it was in 1.7.2 (the Dragon, now the strongest, has more).
+     */
+    fun raidHealthIsBalanced(helper: GameTestHelper) {
+        if (skipWithoutRaidDens(helper)) return
+        val expected = mapOf("raid_elder_guardian" to 2800..3150, "raid_wither" to 2950..3350, "raid_warden" to 9900..10900, "raid_ender_dragon" to 4050..4550)
+        val requests = RAID_IDS.associateWith { CustomRaidRegistries.RAID_REGISTRY.requestRaidBoss(it) }
+        helper.succeedWhen {
+            for ((id, request) in requests) {
+                helper.assertTrue(request.isDone, "$id is still loading")
+                val raid = request.join().orElseThrow()
+                val entity = raid.getBossEntity(helper.level, RaidSyncContext(emptySet(), emptyList()))!!
+                val health = entity.pokemon.maxHealth * raid.healthMulti
+                val level = entity.pokemon.level
+                entity.discard()
+                helper.assertTrue(health in expected.getValue(id.path), "$id: level $level, health $health, expected ${expected[id.path]}")
+            }
+        }
+    }
+
+    /**
      * RaidBossMixin: the boss Raid Dens creates gets the raid level of the mod's battle config. The test edits the
      * config file (the mod reloads it on the fly) to a level unlike the raid JSON's, then restores it.
      */

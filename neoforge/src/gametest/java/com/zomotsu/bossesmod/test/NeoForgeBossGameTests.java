@@ -133,4 +133,54 @@ public final class NeoForgeBossGameTests {
     public static void defeatFreesBoss(GameTestHelper helper) {
         BossGameTests.INSTANCE.defeatFreesBoss(helper, EntityType.WARDEN);
     }
+
+    @GameTest(template = EMPTY, batch = "old_battle_config")
+    public static void oldBattleConfigIsUpgraded(GameTestHelper helper) {
+        BossGameTests.INSTANCE.oldBattleConfigIsUpgraded(helper);
+    }
+
+    @GameTest(template = EMPTY, batch = "strength_wither")
+    public static void witherStrength(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossHasConfiguredStrength(helper, EntityType.WITHER);
+    }
+
+    @GameTest(template = EMPTY, batch = "strength_warden")
+    public static void wardenStrength(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossHasConfiguredStrength(helper, EntityType.WARDEN);
+    }
+
+    @GameTest(template = EMPTY, batch = "strength_ender_dragon")
+    public static void enderDragonStrength(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossHasConfiguredStrength(helper, EntityType.ENDER_DRAGON);
+    }
+
+    @GameTest(template = EMPTY, batch = "strength_elder_guardian")
+    public static void elderGuardianStrength(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossHasConfiguredStrength(helper, EntityType.ELDER_GUARDIAN);
+    }
+
+    @GameTest(template = EMPTY, batch = "raid_health", timeoutTicks = 200)
+    public static void raidHealthIsBalanced(GameTestHelper helper) {
+        RaidDensGameTests.INSTANCE.raidHealthIsBalanced(helper);
+    }
+
+    @GameTest(template = EMPTY, batch = "hit_wither")
+    public static void witherHitStartsBattle(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossHitStartsBattle(helper, EntityType.WITHER);
+    }
+
+    @GameTest(template = EMPTY, batch = "hit_warden")
+    public static void wardenHitStartsBattle(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossHitStartsBattle(helper, EntityType.WARDEN);
+    }
+
+    @GameTest(template = EMPTY, batch = "hit_ender_dragon")
+    public static void enderDragonHitStartsBattle(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossHitStartsBattle(helper, EntityType.ENDER_DRAGON);
+    }
+
+    @GameTest(template = EMPTY, batch = "hit_elder_guardian")
+    public static void elderGuardianHitStartsBattle(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossHitStartsBattle(helper, EntityType.ELDER_GUARDIAN);
+    }
 }

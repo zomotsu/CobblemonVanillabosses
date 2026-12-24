@@ -46,7 +46,61 @@ object BossBattleConfig {
         Platform.get().configDir().resolve("cobblemon_vanilla_bosses_battles.json").toFile()
     }
 
+    /**
+     * 2 (1.8.0): bosses with more health, closer in level to the party. A file without the field is version 1.
+     * hpMultiplier also scales the raid bosses: the health_multi of data/.../raid/boss/ is chosen for these values.
+     */
+    private const val CONFIG_VERSION = 2
+
     private val DEFAULTS = BattleConfigData(
+        wither = BossEntry(
+            primaryType = "dark",
+            secondaryType = "ghost",
+            ability = "levitate",
+            moves = listOf("darkpulse", "shadowball", "sludgebomb", "aurasphere"),
+            hpMultiplier = 2.0f,
+            minLevel = 60,
+            levelOffsetFromParty = 4,
+            maxLevel = 104,
+            raidLevel = 105
+        ),
+        warden = BossEntry(
+            primaryType = "dark",
+            secondaryType = "ground",
+            ability = "unnerve",
+            moves = listOf("boomburst", "earthquake", "crunch", "bulkup"),
+            hpMultiplier = 2.0f,
+            minLevel = 65,
+            levelOffsetFromParty = 8,
+            maxLevel = 108,
+            raidLevel = 105
+        ),
+        enderDragon = BossEntry(
+            primaryType = "dragon",
+            secondaryType = "psychic",
+            ability = "pressure",
+            moves = listOf("dragonpulse", "flamethrower", "psychic", "flashcannon"),
+            hpMultiplier = 2.2f,
+            minLevel = 70,
+            levelOffsetFromParty = 6,
+            maxLevel = 106,
+            raidLevel = 110
+        ),
+        elderGuardian = BossEntry(
+            primaryType = "water",
+            secondaryType = "psychic",
+            ability = "waterveil",
+            moves = listOf("surf", "psychic", "icebeam", "powergem"),
+            hpMultiplier = 2.2f,
+            minLevel = 50,
+            levelOffsetFromParty = 5,
+            maxLevel = 105,
+            raidLevel = 80
+        )
+    )
+
+    /** Defaults up to 1.7.2 (files without configVersion). Only for [migrateFromV1]. */
+    private val DEFAULTS_V1 = BattleConfigData(
         wither = BossEntry(
             primaryType = "dark",
             secondaryType = "ghost",
@@ -151,14 +205,20 @@ object BossBattleConfig {
                 config = DEFAULTS
                 lastLoadedModified = modified
             } else {
+                val outdated = (parsed.configVersion ?: 1) < CONFIG_VERSION
+                fun entry(name: String, raw: RawBossEntry?, current: BossEntry, v1: BossEntry): BossEntry =
+                    if (outdated && raw != null) migrateFromV1(sanitizeEntry(name, raw, v1), v1, current)
+                    else sanitizeEntry(name, raw, current)
+
                 val merged = BattleConfigData(
-                    wither = sanitizeEntry("wither", parsed.wither, DEFAULTS.wither),
-                    warden = sanitizeEntry("warden", parsed.warden, DEFAULTS.warden),
-                    enderDragon = sanitizeEntry("enderDragon", parsed.enderDragon, DEFAULTS.enderDragon),
-                    elderGuardian = sanitizeEntry("elderGuardian", parsed.elderGuardian, DEFAULTS.elderGuardian)
+                    wither = entry("wither", parsed.wither, DEFAULTS.wither, DEFAULTS_V1.wither),
+                    warden = entry("warden", parsed.warden, DEFAULTS.warden, DEFAULTS_V1.warden),
+                    enderDragon = entry("enderDragon", parsed.enderDragon, DEFAULTS.enderDragon, DEFAULTS_V1.enderDragon),
+                    elderGuardian = entry("elderGuardian", parsed.elderGuardian, DEFAULTS.elderGuardian, DEFAULTS_V1.elderGuardian)
                 )
                 config = merged
-                val needsUpgrade = parsed.wither == null
+                val needsUpgrade = outdated
+                    || parsed.wither == null
                     || parsed.warden == null
                     || parsed.enderDragon == null
                     || parsed.elderGuardian == null
@@ -170,7 +230,7 @@ object BossBattleConfig {
                     writeConfig(merged)
                     lastLoadedModified = CONFIG_FILE.lastModified()
                     CobblemonVanillaBosses.LOGGER.info(
-                        "[BossBattleConfig] Автодополнен старый конфиг ${CONFIG_FILE.name} недостающими секциями боссов."
+                        "[BossBattleConfig] Обновлён старый конфиг ${CONFIG_FILE.name}: новые значения по умолчанию и недостающие поля."
                     )
                 } else {
                     lastLoadedModified = modified
@@ -184,6 +244,27 @@ object BossBattleConfig {
             config = DEFAULTS
             lastLoadedModified = modified
         }
+    }
+
+    /**
+     * Moves a boss of a version 1 file to the current defaults, keeping what the player changed. Health and the levels
+     * in the world are balanced together, so they move only if none of them was changed.
+     */
+    private fun migrateFromV1(entry: BossEntry, v1: BossEntry, current: BossEntry): BossEntry {
+        val balanceUntouched = entry.hpMultiplier == v1.hpMultiplier
+            && entry.minLevel == v1.minLevel
+            && entry.levelOffsetFromParty == v1.levelOffsetFromParty
+            && entry.maxLevel == v1.maxLevel
+            && entry.fixedLevel == v1.fixedLevel
+        val balance = if (balanceUntouched) current else entry
+        return entry.copy(
+            moves = if (entry.moves == v1.moves) current.moves else entry.moves,
+            hpMultiplier = balance.hpMultiplier,
+            minLevel = balance.minLevel,
+            levelOffsetFromParty = balance.levelOffsetFromParty,
+            maxLevel = balance.maxLevel,
+            raidLevel = if (entry.raidLevel == v1.raidLevel) current.raidLevel else entry.raidLevel
+        )
     }
 
     private fun sanitizeEntry(name: String, raw: RawBossEntry?, fallback: BossEntry): BossEntry {
@@ -469,6 +550,7 @@ object BossBattleConfig {
     )
 
     data class BattleConfigData(
+        @SerializedName("configVersion") val configVersion: Int = CONFIG_VERSION,
         @SerializedName("wither") val wither: BossEntry = BossEntry(),
         @SerializedName("warden") val warden: BossEntry = BossEntry(),
         @SerializedName("enderDragon") val enderDragon: BossEntry = BossEntry(),
@@ -495,6 +577,7 @@ object BossBattleConfig {
     }
 
     private data class RawBattleConfigData(
+        @SerializedName("configVersion") val configVersion: Int? = null,
         @SerializedName("wither") val wither: RawBossEntry? = null,
         @SerializedName("warden") val warden: RawBossEntry? = null,
         @SerializedName("enderDragon") val enderDragon: RawBossEntry? = null,

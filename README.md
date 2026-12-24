@@ -19,7 +19,8 @@ For Minecraft 1.21.1 on NeoForge and Fabric.
   | Ender Dragon | Dragon / Psychic |
   | Elder Guardian | Water / Psychic |
 
-- **Starting a battle:** right-click the boss, or aim at it and send out a Pokémon with Cobblemon's send-out key. An
+- **Bosses challenge you:** when a boss hits you, it starts a Pokémon battle instead of hurting you. If you have no Pokémon, or fight the boss with weapons while no battle is possible, it hurts you as usual. Turn this off with `bossAttackStartsBattle`.
+- **Starting a battle yourself:** right-click the boss, or aim at it and send out a Pokémon with Cobblemon's send-out key. An
   optional setting starts the battle on its own when you come close.
 - **Fair fights:** the boss cannot be caught, the End Crystals don't heal the Dragon mid-battle, and the Wither must
   finish its summoning first. If you flee or lose, the boss heals back (configurable) and you can try again after a

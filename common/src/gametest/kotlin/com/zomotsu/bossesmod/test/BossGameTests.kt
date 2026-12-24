@@ -7,6 +7,7 @@ import com.cobblemon.mod.common.util.party
 import com.mojang.authlib.GameProfile
 import com.zomotsu.bossesmod.Platform
 import com.zomotsu.bossesmod.battle.BossBattleManager
+import com.zomotsu.bossesmod.config.BossBattleConfig
 import com.zomotsu.bossesmod.config.BossesConfig
 import com.zomotsu.bossesmod.util.BossUtils
 import io.netty.channel.embedded.EmbeddedChannel
@@ -183,6 +184,64 @@ object BossGameTests {
         }
     }
 
+    /**
+     * A battle config written by 1.7.2 or older gets the new balance, but keeps what the player changed: here the
+     * Warden's health (so its levels stay too), the Dragon's moves and the Elder Guardian's raid level.
+     */
+    fun oldBattleConfigIsUpgraded(helper: GameTestHelper) {
+        val file = BossBattleConfig.CONFIG_FILE
+        BossBattleConfig.ensureLoaded()
+        val original = file.readText()
+        fun old(moves: String, hp: Double, min: Int, offset: Int, max: Int, raid: Int) =
+            """{"primaryType":"dark","secondaryType":"","ability":"levitate","moves":[$moves],"hpMultiplier":$hp,
+                "minLevel":$min,"levelOffsetFromParty":$offset,"fixedLevel":0,"maxLevel":$max,"raidLevel":$raid}"""
+        try {
+            file.writeText(
+                """{"wither":${old("\"darkpulse\",\"shadowball\",\"sludgebomb\",\"nastyplot\"", 1.2, 65, 12, 112, 105)},
+                "warden":${old("\"boomburst\",\"earthquake\",\"crunch\",\"bulkup\"", 3.0, 75, 18, 118, 105)},
+                "enderDragon":${old("\"outrage\"", 1.0, 80, 20, 120, 90)},
+                "elderGuardian":${old("\"surf\",\"psychic\",\"icebeam\"", 1.0, 55, 8, 108, 70)}}"""
+            )
+            file.setLastModified(System.currentTimeMillis() + 5_000)
+            fun check(id: net.minecraft.resources.ResourceLocation, moves: List<String>, hp: Float, levels: List<Int>) {
+                val e = BossBattleConfig.getEntry(id)!!
+                helper.assertTrue(
+                    e.moves == moves && e.hpMultiplier == hp &&
+                        listOf(e.minLevel, e.levelOffsetFromParty, e.maxLevel, e.raidLevel) == levels, "$id became $e"
+                )
+            }
+            repeat(2) { // the second time from the file the upgrade wrote
+                check(BossUtils.WITHER_SPECIES_ID, listOf("darkpulse", "shadowball", "sludgebomb", "aurasphere"), 2.0f, listOf(60, 4, 104, 105))
+                check(BossUtils.WARDEN_SPECIES_ID, listOf("boomburst", "earthquake", "crunch", "bulkup"), 3.0f, listOf(75, 18, 118, 105))
+                check(BossUtils.DRAGON_SPECIES_ID, listOf("outrage"), 2.2f, listOf(70, 6, 106, 110))
+                check(BossUtils.ELDER_GUARDIAN_SPECIES_ID, listOf("surf", "psychic", "icebeam", "powergem"), 2.2f, listOf(50, 5, 105, 70))
+                helper.assertTrue(file.readText().contains("\"configVersion\": 2"), "the upgraded file has no version")
+                file.setLastModified(System.currentTimeMillis() + 10_000)
+            }
+        } finally {
+            file.writeText(original)
+            file.setLastModified(System.currentTimeMillis() + 15_000)
+            BossBattleConfig.ensureLoaded()
+        }
+        helper.succeed()
+    }
+
+    /** The boss in the world: level and health of the config, and every move of it known to Cobblemon. */
+    fun bossHasConfiguredStrength(helper: GameTestHelper, type: EntityType<out Mob>) {
+        helper.runAtTickTime(1) {
+            val boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+            val player = startBattle(helper, boss)
+            val entry = BossBattleConfig.getEntry(boss)!!
+            val pokemon = BossBattleManager.getActiveBattle(boss)!!.bossActor.battlePokemon.effectedPokemon
+            val level = maxOf(entry.minLevel, 50 + entry.levelOffsetFromParty)
+            helper.assertTrue(pokemon.level == level, "${name(boss)}: level ${pokemon.level}, expected $level")
+            helper.assertTrue(pokemon.moveSet.getMoves().map { it.name } == entry.moves, "${name(boss)}: moves ${pokemon.moveSet.getMoves().map { it.name }}")
+            helper.assertTrue(pokemon.maxHealth > 300, "${name(boss)}: only ${pokemon.maxHealth} health at level $level")
+            cleanUp(boss, player)
+            helper.succeed()
+        }
+    }
+
     /** The player logging out mid-battle ends it and unfreezes the boss. */
     /**
      * PokemonMixin and PokemonPropertiesMixin: a boss may go past the Cobblemon level cap (100), other species may not.
@@ -195,6 +254,70 @@ object BossGameTests {
         val pikachu = PokemonProperties.parse("pikachu level=150").create()
         helper.assertTrue(pikachu.level == 100, "pikachu parsed at level 150 is level ${pikachu.level}")
         helper.succeed()
+    }
+
+    /**
+     * The boss hits the player (its own attack, or a Wither skull): no damage, and a battle starts. No damage during
+     * the pause after it either, unless the player hits the boss. Without Pokemon, or with the option off, it hurts.
+     */
+    fun bossHitStartsBattle(helper: GameTestHelper, type: EntityType<out Mob>) {
+        lateinit var boss: Mob
+        lateinit var player: ServerPlayer
+        fun hit(): Boolean {
+            player.invulnerableTime = 0
+            val sources = helper.level.damageSources()
+            val source = if (boss is net.minecraft.world.entity.boss.wither.WitherBoss) {
+                sources.witherSkull(net.minecraft.world.entity.projectile.WitherSkull(helper.level, boss, Vec3(1.0, 0.0, 0.0)), boss)
+            } else {
+                sources.mobAttack(boss)
+            }
+            val before = player.health
+            player.hurt(source, 3f)
+            return player.health < before
+        }
+
+        helper.runAtTickTime(1) {
+            boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+            boss.isSilent = true
+            player = testPlayer(helper)
+            placeNextTo(player, boss, 1.0)
+            // A player who has just joined cannot be hurt for three seconds (spawnInvulnerableTime = 60). The field is
+            // found by its value: a production Fabric server has other names.
+            ServerPlayer::class.java.declaredFields
+                .filter { it.type == Int::class.javaPrimitiveType && !java.lang.reflect.Modifier.isStatic(it.modifiers) }
+                .onEach { it.isAccessible = true }
+                .filter { it.getInt(player) == 60 }
+                .forEach { it.setInt(player, 0) }
+            // The test server puts players into creative mode.
+            player.abilities.invulnerable = false
+
+            BossesConfig.BOSS_ATTACK_STARTS_BATTLE.set(false)
+            helper.assertTrue(hit(), "${name(boss)}: no damage with the option off")
+            BossesConfig.BOSS_ATTACK_STARTS_BATTLE.set(true)
+            helper.assertFalse(hit(), "${name(boss)}: the player was hurt")
+            helper.assertFalse(BossBattleManager.isBattleActive(boss), "${name(boss)}: battle started in the middle of the hit")
+        }
+        helper.runAtTickTime(3) {
+            helper.assertTrue(BossBattleManager.isBattleActive(boss), "${name(boss)}: its hit did not start a battle")
+            helper.assertFalse(hit(), "${name(boss)}: the player was hurt in battle")
+            val active = BossBattleManager.getActiveBattle(boss)!!
+            BossBattleManager.forceEndBattleOnDisconnectOrUnload(active, healBoss = false, reason = "test")
+
+            // No Pokemon able to battle: the boss does nothing, until the player hits it.
+            player.party().forEach { it.currentHealth = 0 }
+            boss.lastHurtByMob = null
+            helper.assertFalse(hit(), "${name(boss)}: hurt a player whose Pokemon have fainted")
+            boss.lastHurtByMob = player
+            helper.assertTrue(hit(), "${name(boss)}: no damage to a player who attacks it")
+            boss.lastHurtByMob = null
+            player.party().toList().forEach { player.party().remove(it) }
+            helper.assertTrue(hit(), "${name(boss)}: no damage to a player without Pokemon")
+        }
+        helper.runAtTickTime(5) {
+            helper.assertFalse(BossBattleManager.isBattleActive(boss), "${name(boss)}: battle without Pokemon")
+            cleanUp(boss, player)
+            helper.succeed()
+        }
     }
 
     fun logoutEndsBattle(helper: GameTestHelper, type: EntityType<out Mob>) {
@@ -330,6 +453,10 @@ object BossGameTests {
     private fun spawnBoss(helper: GameTestHelper, type: EntityType<out Mob>, relative: BlockPos): Mob {
         val boss = type.create(helper.level) ?: error("cannot create $type")
         val pos = helper.absolutePos(relative)
+        // A test loads only its own chunks, but the dragon is 16 blocks wide: a Pokemon sent out next to it could land in a
+        // chunk that does not tick, and Cobblemon would wait for its send-out animation forever.
+        val center = net.minecraft.world.level.ChunkPos(pos)
+        for (x in -2..2) for (z in -2..2) helper.level.setChunkForced(center.x + x, center.z + z, true)
         boss.moveTo(pos.x + 0.5, pos.y.toDouble(), pos.z + 0.5)
         helper.assertTrue(helper.level.addFreshEntity(boss), "could not spawn ${name(boss)}")
         return boss
