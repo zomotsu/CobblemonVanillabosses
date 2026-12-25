@@ -108,6 +108,8 @@ object MoveEffects {
         "soul" to Look(WISP, 8, 0xF2FFFF, 0x9CF2FF, 0x3CC4EE, 0x1C6FC4, 0x0E2A5C).heavy(-0.01f)
     )
     private val DAWN = Look(SPARK, 1, 0xFFFFFF, 0xFFF6D8, 0xFFE6A0, 0xFFD070, 0xC89040).heavy(-0.001f)
+    private val FOAMY = Look(BUBBLE, 1, 0xFFFFFF, 0xE6FFFF, 0xA8F2FF, 0x62C8F0, 0x2A6CB0).heavy(-0.004f)
+    private val SILT = Look(SMOKE, 8, 0xD8CDA0, 0xBDB086, 0x9A8E6A, 0x746A50, 0x4A4434)
     private val STARDUST = Look(STAR, 1, 0xFFFFFF, 0xFFF0FF, 0xE8C8FF, 0xB890FF, 0x6A48C0).heavy(0.0005f)
     private val SOOT = Look(SMOKE, 8, 0x4A3A5C, 0x2E2438, 0x1C1624, 0x120E18, 0x08060C)
     private val CHAR = Look(CHIP, 1, 0xA8A29C, 0x7A7674, 0x545256, 0x343236, 0x1A191C).heavy(0.04f)
@@ -247,11 +249,14 @@ object MoveEffects {
     }
 
     /** Снопы света из тела [at]: прорываются по одному, больше вверх, медленно вращаются. */
-    private class Shafts(life: Int, val look: Look, val count: Int, val reach: Float, val turn: Float, val at: () -> Vec3) : Fx(life, Layer.LIGHT) {
+    private class Shafts(
+        life: Int, val look: Look, val count: Int, val reach: Float, val turn: Float, val wide: Double = 1.0, val holes: (() -> List<BossBones.Spot>)? = null, val at: () -> Vec3
+    ) : Fx(life, Layer.LIGHT) {
 
         override fun draw(brush: Brush) {
             val time = age + brush.partial
-            val center = at().subtract(brush.camera)
+            val middle = at().subtract(brush.camera)
+            val spots = holes?.invoke()
             val u = (PLAIN + 0.5f) / 8
             val v = 0.5f / 8
             val fade = ((life - time) / 2f).coerceIn(0f, 1f)
@@ -263,18 +268,20 @@ object MoveEffects {
                 val y = 1 - 1.5f * (i * 0.618034f + 0.3f).mod(1f)
                 val flat = Mth.sqrt((1 - y * y).coerceAtLeast(0f))
                 val yaw = i * 2.4f + turn * 6 + time * 0.012f * (if (i % 2 == 0) 1 else -1)
-                val way = Vec3((sin(yaw) * flat).toDouble(), y.toDouble(), (cos(yaw) * flat).toDouble())
+                val spot = spots?.getOrNull(i)
+                val center = spot?.at?.subtract(spot.way.scale(0.8))?.subtract(brush.camera) ?: middle
+                val way = spot?.way ?: Vec3((sin(yaw) * flat).toDouble(), y.toDouble(), (cos(yaw) * flat).toDouble())
                 val far = center.add(way.scale((reach * (0.65f + 0.35f * sin(i * 1.7f)) * open).toDouble()))
                 val side = way.cross(center).normalize()
-                fun shaft(wide: Double, tone: Float, alpha: Float) {
-                    val end = side.scale(wide)
-                    val root = side.scale(wide * 0.12)
+                fun shaft(broad: Double, tone: Float, alpha: Float) {
+                    val end = side.scale(broad)
+                    val root = side.scale(broad * 0.12)
                     fun corner(p: Vec3, shown: Float) = brush.vertex(p.x.toFloat(), p.y.toFloat(), p.z.toFloat(), u, v, look, tone, shown * fade)
                     corner(center.subtract(root), alpha); corner(far.subtract(end), 0f); corner(far.add(end), 0f); corner(center.add(root), alpha)
                 }
-                val wide = 1.1 + 0.9 * ((i * 0.37) % 1.0)
-                shaft(wide * 1.7, 0.5f, 0.75f)
-                shaft(wide * 0.7, 0f, 1f)
+                val size = wide * (1.1 + 0.9 * ((i * 0.37) % 1.0))
+                shaft(size * 1.7, 0.5f, 0.75f)
+                shaft(size * 0.7, 0f, 1f)
             }
         }
     }
@@ -372,6 +379,7 @@ object MoveEffects {
         val shape = when (boss) {
             is WitherBoss -> WitherFinale(boss)
             is EnderDragon -> DragonFinale(boss)
+            is ElderGuardian -> GuardianFinale(boss)
             else -> PerishShape(boss)
         }
         var ticks = 0
@@ -421,6 +429,7 @@ object MoveEffects {
             when (perish.shape) {
                 is PerishShape -> play(perish, perish.shape)
                 is DragonFinale -> shatter(perish, perish.shape)
+                is GuardianFinale -> sink(perish, perish.shape)
                 else -> extinguish(perish)
             }
             perish.ticks > BossFinale.end(perish.boss) + 46
@@ -582,6 +591,71 @@ object MoveEffects {
         // Пылинки плывут в луче света
         if (t in last + 14..last + 46) repeat(count(2)) {
             bit(DAWN, floor.add(random.nextGaussian() * 1.1, 0.3 + random.nextDouble() * 4, random.nextGaussian() * 1.1), Vec3(random.nextGaussian() * 0.01, 0.02 + random.nextDouble() * 0.02, random.nextGaussian() * 0.01), 0.13f, 30, 0.99f)
+        }
+    }
+
+    /** Шипы, столб и дух рисует [GuardianFinale]; здесь пузыри, муть со дна и вспышки. */
+    private fun sink(perish: Perish, shape: GuardianFinale) {
+        val t = perish.ticks
+        val boss = perish.boss
+        val look = LOOKS.getValue("sculk")
+        val hit = BossPose.SINK.hitTick
+        val last = BossFinale.GUARDIAN_END
+        val body = shape.center(t.toDouble())
+        val eye = Minecraft.getInstance().gameRenderer.mainCamera.position
+        val up = Vec3(0.0, 1.0, 0.0)
+        fun bubble(at: Vec3, speed: Vec3, size: Float, life: Int) = bit(FOAMY, at, speed, size, life, 0.96f)
+        // Глаз вспыхивает перед каждым морганием, всё слабее
+        for ((i, blink) in BossFinale.BLINKS.withIndex()) {
+            val pupil = if (t < last) BossBones.chest(boss) else break
+            if (t == blink) {
+                CameraShake.kick(pupil.at, 0.9f)
+                add(Ring(16, look, { pupil.at }, pupil.way, 0.3f, 3.6f - i * 0.5f, 0.4f, 0.75f - i * 0.12f))
+                repeat(count(5)) { bubble(pupil.at.add(direction().scale(0.9)), Vec3(0.0, 0.05, 0.0), 0.13f, 26) }
+            }
+        }
+        val open = GuardianPoses.open(t.toDouble()).toFloat()
+        if (t < BossFinale.BLINKS.last() && open > 0.1f) BossBones.chest(boss).let { glow(look, it.at.add(it.way.scale(0.3)), (1.5f - t * 0.018f) * open, 3, 0.2f, 0.75f * open) }
+        for (i in 0 until 12) if (t == Mth.ceil(GuardianFinale.falls(i))) {
+            val spot = BossBones.spikes(boss)[i]
+            repeat(count(9)) { bubble(spot.at.subtract(spot.way.scale(0.5)), spot.way.scale(0.1).add(direction().scale(0.04)), 0.12f + random.nextFloat() * 0.1f, 28) }
+        }
+        if (t in 40 until hit && t % 2 == 0) bubble(body.add(direction().scale(0.9)), Vec3(0.0, 0.07, 0.0), 0.14f, 30)
+        if (t == BossFinale.REST && shape.landed) {
+            CameraShake.kick(body, 1.8f)
+            repeat(count(22)) {
+                val yaw = random.nextDouble() * 2 * PI
+                smoke(SILT, body.add(sin(yaw) * 1.2, -1.0, cos(yaw) * 1.2), Vec3(sin(yaw) * 0.09, 0.02, cos(yaw) * 0.09), 1.5f, 44, 0.4f)
+            }
+        }
+        if (t == hit) {
+            CameraShake.kick(body, 2.4f)
+            flash(look, body, 3f)
+            add(Ring(14, look, { body }, up, 0.5f, 5f, 0.5f, 0.8f))
+            // Свет рвётся из гнёзд, где были шипы
+            add(Shafts(last - hit, look, 12, 7f, 0f, 0.55, { BossBones.spikes(boss) }) { shape.center(perish.ticks.toDouble()) })
+        }
+        if (t in hit until last) {
+            glow(look, body, 1.6f + (t - hit) * 0.09f, 3, 0.2f, 0.45f)
+            for (spot in BossBones.spikes(boss)) if (random.nextInt(3) == 0) bubble(spot.at, spot.way.scale(0.16 + 0.006 * (t - hit)), 0.14f + random.nextFloat() * 0.1f, 22)
+            if (t % 6 == 0) CameraShake.kick(body, 0.7f + (t - hit) * 0.05f)
+        }
+        if (t == last - 1) {
+            CameraShake.kick(eye, 5f)
+            SceneMood.flash()
+            flash(look, body, 6f)
+            add(Ring(20, look, { body }, eye.subtract(body), 0.5f, 8f, 0.9f, 1f))
+            add(Ring(30, look, { body.subtract(0.0, 0.8, 0.0) }, up, 0.6f, 16f, 1.3f, 0.9f))
+            repeat(count(70)) { bubble(body, direction().scale(0.12 + random.nextDouble() * 0.4), 0.16f + random.nextFloat() * 0.22f, 30 + random.nextInt(16)) }
+            if (shape.landed) repeat(count(16)) { smoke(SILT, body.add(random.nextGaussian(), -0.9, random.nextGaussian()), direction().multiply(0.14, 0.03, 0.14), 2f, 44, 0.4f) }
+        }
+        if (t == last + 1) add(Beam(44, look, { shape.heart.subtract(0.0, 1.0, 0.0) }, { shape.heart.add(0.0, 13.0, 0.0) }, 1.5f, 0.4f, core = false))
+        if (t in last + 6..last + 46 && t % 2 == 0) glow(look, shape.heart.add(0.0, shape.rise((t - last).toDouble()), 0.0), 3.4f, 5, 0.1f, 0.3f)
+        // Столб кипит
+        if (t in last..last + 40) repeat(count(6)) {
+            val yaw = random.nextDouble() * 2 * PI
+            val away = 0.3 + random.nextDouble() * 1.1
+            bubble(body.add(sin(yaw) * away, -0.9 + random.nextDouble() * 1.5, cos(yaw) * away), Vec3(sin(yaw) * 0.02, 0.24 + random.nextDouble() * 0.16, cos(yaw) * 0.02), 0.14f + random.nextFloat() * 0.24f, 34)
         }
     }
 

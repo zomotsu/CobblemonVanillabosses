@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.BufferUploader
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexFormat
+import com.zomotsu.bossesmod.battle.BossFinale
 import com.zomotsu.bossesmod.config.BossesConfig
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.GameRenderer
@@ -92,8 +93,11 @@ object BubbleScene {
         }
         if (minecraft.isPaused) return
         ticks++
-        val boss = if (!BossesConfig.BATTLE_SCENES.get() || CobblemonClient.battle == null || !player.isInWater) null
-            else level.getEntitiesOfClass(ElderGuardian::class.java, player.boundingBox.inflate(64.0)) { it.isNoAi }.firstOrNull()
+        val boss = if (!BossesConfig.BATTLE_SCENES.get() || !player.isInWater) null
+            else level.getEntitiesOfClass(ElderGuardian::class.java, player.boundingBox.inflate(64.0)) {
+                // В финале боя уже нет, а пузырь держится, пока стража не разорвёт
+                it.isNoAi && (BossAnimations.perish(it)?.let { t -> t < BossFinale.GUARDIAN_END } ?: (CobblemonClient.battle != null))
+            }.firstOrNull()
         val shown = boss != null
         guardian = boss?.boundingBox?.center
 

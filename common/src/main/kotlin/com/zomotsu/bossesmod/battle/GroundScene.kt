@@ -377,6 +377,15 @@ object GroundScene {
         // Индексы остальных не должны сдвинуться: список чистит [collapse]
     }
 
+    /** Глаз стража моргнул: вместе с ним тухнет четверть фонарей, на последний раз — всё кольцо. */
+    fun dim(boss: LivingEntity, step: Int) {
+        val scene = scenes[boss.uuid] ?: return
+        val lair = scene.lair ?: return
+        if (scene.endingFor >= 0) return
+        for ((i, lamp) in lair.lamps.withIndex()) if (i % 4 == step % 4) turn(lamp, Blocks.DARK_PRISMARINE)
+        if (step >= 3) for (part in scene.parts) if (part.state.`is`(Blocks.SEA_LANTERN)) turn(part, Blocks.DARK_PRISMARINE)
+    }
+
     /** Босс рассыпался: свет в портале схлопывается к середине, по скалку бежит последняя волна и стирает его, рёбра падают. */
     fun collapse(boss: LivingEntity) {
         val scene = scenes[boss.uuid] ?: return
@@ -805,7 +814,7 @@ object GroundScene {
                 live = { ticks ->
                     // От удара кольцо вспыхивает целиком, у раненого стража огни мечутся быстрее
                     val shock = ticks - pulses.struck
-                    if (lamp) null else if (shock in 0..14) SEA.getOrNull(shock / 3) else SEA.getOrNull(Math.floorMod(ticks / (3 - lair.stage.coerceAtMost(2)) - i, ring / 2))
+                    if (lamp || lair.hushed) null else if (shock in 0..14) SEA.getOrNull(shock / 3) else SEA.getOrNull(Math.floorMod(ticks / (3 - lair.stage.coerceAtMost(2)) - i, ring / 2))
                 }
             ))
         }

@@ -147,7 +147,12 @@ public final class NeoForgeBossGameTests {
 
     @GameTest(template = EMPTY, batch = "victory_elder_guardian", timeoutTicks = 4000)
     public static void elderGuardianVictory(GameTestHelper helper) {
-        BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.ELDER_GUARDIAN);
+        BossGameTests.INSTANCE.finaleKillsBoss(helper, EntityType.ELDER_GUARDIAN, false);
+    }
+
+    @GameTest(template = EMPTY, batch = "victory_elder_guardian_leave", timeoutTicks = 4000)
+    public static void elderGuardianVictoryThenLogout(GameTestHelper helper) {
+        BossGameTests.INSTANCE.finaleKillsBoss(helper, EntityType.ELDER_GUARDIAN, true);
     }
 
     @GameTest(template = EMPTY, batch = "defeat", timeoutTicks = 4000)

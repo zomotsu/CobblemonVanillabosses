@@ -13,6 +13,7 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon
 import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase
 import net.minecraft.world.entity.boss.wither.WitherBoss
+import net.minecraft.world.entity.monster.ElderGuardian
 import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.phys.Vec3
 import java.util.UUID
@@ -35,6 +36,12 @@ object BossFinale {
     val HEADS = intArrayOf(16, 31, 48)
     const val WITHER_END = 94
 
+    /** Страж моргает всё тяжелее, на последнем глаз гаснет. С [SPIKES] отваливаются шипы, к [REST] он ложится на дно. */
+    val BLINKS = intArrayOf(9, 19, 28, 37)
+    const val SPIKES = 42
+    const val REST = 73
+    const val GUARDIAN_END = 98
+
     /** Дракон рассыпается на звёзды. */
     const val DRAGON_END = 94
     /** Ванильная гибель Дракона длится 200 тиков, но опыт сыплется и портал открывается только в последние пятьдесят. */
@@ -47,6 +54,7 @@ object BossFinale {
         is Warden -> BossPose.PERISH
         is WitherBoss -> BossPose.EXTINGUISH
         is EnderDragon -> BossPose.SHATTER
+        is ElderGuardian -> BossPose.SINK
         else -> null
     }
 
@@ -54,6 +62,7 @@ object BossFinale {
     fun end(boss: Entity): Int = when (boss) {
         is WitherBoss -> WITHER_END
         is EnderDragon -> DRAGON_END
+        is ElderGuardian -> GUARDIAN_END
         else -> END
     }
 
@@ -108,6 +117,11 @@ object BossFinale {
         GroundScene.collapse(finale.boss)
         if (finale.boss is EnderDragon) return finishDragon(finale.player, finale.boss)
         sound(finale.boss, SoundEvents.BEACON_DEACTIVATE, 2f, 0.6f)
+        if (finale.boss is ElderGuardian) {
+            sound(finale.boss, SoundEvents.BUBBLE_COLUMN_WHIRLPOOL_INSIDE, 3f, 0.7f)
+            sound(finale.boss, SoundEvents.BUBBLE_COLUMN_UPWARDS_INSIDE, 3f, 0.8f)
+            sound(finale.boss, SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 2f, 0.6f)
+        }
         if (finale.boss is WitherBoss) sound(finale.boss, SoundEvents.GENERIC_EXPLODE.value(), 3f, 0.7f)
         else sound(finale.boss, SoundEvents.AMETHYST_BLOCK_BREAK, 2f, 0.6f)
         sound(finale.boss, SoundEvents.SOUL_ESCAPE.value(), 3f, 0.7f)
@@ -153,6 +167,7 @@ object BossFinale {
         if (t % 10 == 1) clearStage(player, boss.position())
         if (boss is WitherBoss) return extinguish(boss, t)
         if (boss is EnderDragon) return shatter(boss, t)
+        if (boss is ElderGuardian) return sink(player, boss, t)
         val at = boss.position()
         when (t) {
             1 -> sound(boss, SoundEvents.WARDEN_HURT, 2f, 0.6f)
@@ -190,6 +205,29 @@ object BossFinale {
             GroundScene.strike(boss, boss.position(), true)
         }
         if (t > BossPose.EXTINGUISH.hitTick && t % 6 == 0) sound(boss, SoundEvents.DEEPSLATE_BREAK, 1.6f, 0.4f + (t - BossPose.EXTINGUISH.hitTick) * 0.03f)
+    }
+
+    private fun sink(player: ServerPlayer, boss: ElderGuardian, t: Int) {
+        // Пока пузырь цел, игрок в нём не задыхается, как и в бою
+        BossBattleManager.maintainElderGuardianPlayerProtection(player)
+        if (t == 1) sound(boss, SoundEvents.ELDER_GUARDIAN_HURT, 2f, 0.6f)
+        val blink = BLINKS.indexOf(t)
+        if (blink >= 0) {
+            sound(boss, SoundEvents.CONDUIT_AMBIENT_SHORT, 2f, 0.9f - blink * 0.12f)
+            GroundScene.dim(boss, blink)
+            if (t == BLINKS.last()) sound(boss, SoundEvents.CONDUIT_DEACTIVATE, 2f, 0.6f)
+        }
+        if (t >= SPIKES && t < SPIKES + 26 && (t - SPIKES) % 4 == 0) sound(boss, SoundEvents.POINTED_DRIPSTONE_BREAK, 1.4f, 0.5f + (t - SPIKES) * 0.012f)
+        if (t == REST) {
+            sound(boss, SoundEvents.SAND_BREAK, 2f, 0.4f)
+            sound(boss, SoundEvents.WARDEN_STEP, 2f, 0.5f)
+        }
+        if (t == BossPose.SINK.hitTick) {
+            sound(boss, SoundEvents.CONDUIT_ACTIVATE, 2f, 1.2f)
+            sound(boss, SoundEvents.ELDER_GUARDIAN_DEATH, 2f, 0.6f)
+            GroundScene.flinch(boss)
+        }
+        if (t > BossPose.SINK.hitTick && t % 5 == 0) sound(boss, SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, 2f, 0.5f + (t - BossPose.SINK.hitTick) * 0.03f)
     }
 
     private fun shatter(boss: EnderDragon, t: Int) {

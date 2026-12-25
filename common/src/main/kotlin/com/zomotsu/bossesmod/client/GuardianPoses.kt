@@ -1,5 +1,6 @@
 package com.zomotsu.bossesmod.client
 
+import com.zomotsu.bossesmod.battle.BossFinale
 import com.zomotsu.bossesmod.battle.BossPose
 import com.zomotsu.bossesmod.battle.MoveStyle
 import com.zomotsu.bossesmod.client.SolidEffects.smooth
@@ -29,6 +30,16 @@ object GuardianPoses {
         else -> MoveStyle.GEMS
     }.landAfter(0.0).toDouble()
 
+    /** Насколько открыт глаз умирающего стража: моргает всё дольше, потом закрывается насовсем. */
+    fun open(t: Double): Double {
+        var open = 1.0
+        for ((i, blink) in BossFinale.BLINKS.withIndex()) {
+            val shut = smooth(blink - 3.0, blink.toDouble(), t)
+            open *= if (i == BossFinale.BLINKS.size - 1) 1 - shut else 1 - shut * (1 - smooth(blink + 1.0 + i, blink + 4.0 + i, t))
+        }
+        return open
+    }
+
     fun fits(root: ModelPart): Boolean {
         if (!root.hasChild("head")) return false
         val head = root.getChild("head")
@@ -44,6 +55,7 @@ object GuardianPoses {
         // Игра не возвращает на место то, чего сама не двигает
         eye.xScale = 1f
         eye.yScale = 1f
+        for (i in 0 until 12) head.getChild("spike$i").let { it.xScale = 1f; it.yScale = 1f; it.zScale = 1f }
         if (pose == null || pose < BossPose.FREEZE) return
         val hit = pose.hitTick.toDouble()
         val end = pose.length.toDouble()
@@ -107,6 +119,20 @@ object GuardianPoses {
                 }
                 eye(1 + 0.25 * smooth(2.0, 10.0, t) + 0.5 * smooth(land - 12, land, t))
                 tail(20 * sin(t * 0.4))
+            }
+            // Моргает всё дольше, потом глаз остаётся закрытым. Шип дрожит, вылезает и отваливается: дальше его рисует GuardianFinale
+            BossPose.SINK -> {
+                spikes { i ->
+                    val left = GuardianFinale.falls(i) - t
+                    0.95 - 0.2 * smooth(6.0, 30.0, t) + 0.35 * (1 - smooth(0.0, 6.0, left)) + (if (left < 7) 0.05 * sin(t * 4 + i) else 0.0)
+                }
+                for (i in 0 until 12) if (t >= GuardianFinale.falls(i)) head.getChild("spike$i").let { it.xScale = 0f; it.yScale = 0f; it.zScale = 0f }
+                val open = open(t)
+                eye(1 + 0.35 * smooth(0.0, 5.0, t) * (1 - smooth(20.0, 37.0, t)))
+                val tall = eye.yScale
+                eye.yScale = (tall * open).toFloat()
+                eye.y += 16 * (tall - eye.yScale)
+                tail(22 * sin(t * 0.2) * (1 - smooth(30.0, 60.0, t)))
             }
             else -> Unit
         }

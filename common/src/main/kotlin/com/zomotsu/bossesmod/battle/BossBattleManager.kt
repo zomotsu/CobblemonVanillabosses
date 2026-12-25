@@ -431,7 +431,7 @@ object BossBattleManager {
         active.battle.actors.filterIsInstance<PlayerBattleActor>().flatMap { it.pokemonList }.forEach { it.effectedPokemon.recall() }
     }
 
-    private fun maintainElderGuardianPlayerProtection(player: ServerPlayer) {
+    internal fun maintainElderGuardianPlayerProtection(player: ServerPlayer) {
         if (player.airSupply < player.maxAirSupply) {
             player.airSupply = player.maxAirSupply
         }

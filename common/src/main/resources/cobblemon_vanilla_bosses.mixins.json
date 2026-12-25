@@ -30,6 +30,7 @@
     "client.BossShellMixin",
     "client.CameraShakeMixin",
     "client.DragonRaysMixin",
+    "client.GuardianRendererMixin",
     "client.DragonRemainsMixin",
     "client.DragonModelMixin",
     "client.RaidBossPokemonRendererMixin",

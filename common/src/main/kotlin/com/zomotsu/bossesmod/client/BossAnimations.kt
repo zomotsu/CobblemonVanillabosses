@@ -49,7 +49,7 @@ object BossAnimations {
         if (pose != BossPose.HURT || current == null || boss.tickCount - current.start >= current.pose.length) {
             playing[payload.boss] = Playing(pose, payload.target, boss.tickCount)
         }
-        if (pose != BossPose.HURT && pose != BossPose.ROAR && boss is ElderGuardian) BubbleScene.ripple(boss.position(), if (pose >= BossPose.FREEZE) GuardianPoses.land(pose).toInt() else pose.hitTick + 4)
+        if (pose != BossPose.HURT && pose != BossPose.ROAR && boss is ElderGuardian) BubbleScene.ripple(boss.position(), if (pose == BossPose.SINK) pose.hitTick else if (pose >= BossPose.FREEZE) GuardianPoses.land(pose).toInt() else pose.hitTick + 4)
         if (pose == BossPose.HURT) {
             boss.hurtDuration = 10
             boss.hurtTime = 10
@@ -376,6 +376,21 @@ object BossAnimations {
                 motion.pitch += -10 * kick(t - 1, 4.0) + 20 * sag * (1 - smooth(hit - 2, hit + 6, t)) - 10 * rise
                 motion.roll += smooth(hit, last, t) * 2.6 * sin(t * 3.4)
                 motion.size *= 1 + 0.1 * kick(t - hit, 5.0) + 0.14 * smooth(last - 12, last, t)
+                if (t >= last) motion.size = 0.001
+            }
+            // Глаз и шипы двигает GuardianPoses, путь тела общий с GuardianFinale
+            BossPose.SINK -> {
+                val last = BossFinale.GUARDIAN_END.toDouble()
+                val rest = BossFinale.REST.toDouble()
+                val swell = smooth(hit, last, t)
+                motion.up += GuardianFinale.lift(t)
+                motion.forward -= 0.9 * smooth(0.0, 5.0, t)
+                motion.pitch += -16 * kick(t - 1, 5.0) - 24 * smooth(30.0, 46.0, t) * (1 - smooth(56.0, rest, t)) + 9 * smooth(56.0, rest, t)
+                motion.roll += 7 * sin(t * 0.17) * (1 - smooth(50.0, rest, t)) + 24 * smooth(36.0, rest, t) + 5 * kick(t - rest, 3.0)
+                motion.stretch *= 1 - 0.1 * kick(t - rest, 3.5)
+                for (blink in BossFinale.BLINKS) motion.size *= 1 - 0.025 * kick(t - blink, 4.0)
+                motion.roll += swell * 2.4 * sin(t * 3.4)
+                motion.size *= 1 + 0.05 * kick(t - hit, 5.0) + 0.14 * swell
                 if (t >= last) motion.size = 0.001
             }
             // Шею, пасть и крылья двигает DragonPoses, путь тела общий с DragonFinale. Свет изнутри и тающую шкуру рисует сама игра

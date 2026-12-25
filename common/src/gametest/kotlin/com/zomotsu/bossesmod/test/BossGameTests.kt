@@ -606,14 +606,15 @@ object BossGameTests {
     }
 
     /**
-     * A defeated Warden or Wither dies only after its finale: until then nothing can hurt it and no new battle starts, and in the end
+     * A defeated Warden, Wither or Elder Guardian dies only after its finale: until then nothing can hurt it and no new battle starts, and in the end
      * it leaves its loot, once, and the blocks around stay whole. With [leave] the player logs out in the middle, which must not cost them the victory.
      */
     fun finaleKillsBoss(helper: GameTestHelper, type: EntityType<out Mob>, leave: Boolean) {
         lateinit var boss: Mob
         lateinit var player: ServerPlayer
         var won = -1L
-        val item = if (type == EntityType.WITHER) net.minecraft.world.item.Items.NETHER_STAR else net.minecraft.world.item.Items.SCULK_CATALYST
+        val item = if (type == EntityType.WITHER) net.minecraft.world.item.Items.NETHER_STAR 
+            else if (type == EntityType.ELDER_GUARDIAN) net.minecraft.world.item.Items.WET_SPONGE else net.minecraft.world.item.Items.SCULK_CATALYST
         lateinit var wall: BlockPos
         fun loot() = helper.level.getEntitiesOfClass(
             net.minecraft.world.entity.item.ItemEntity::class.java, boss.boundingBox.inflate(6.0)
