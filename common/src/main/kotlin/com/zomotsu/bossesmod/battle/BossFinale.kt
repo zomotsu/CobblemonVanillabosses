@@ -74,6 +74,8 @@ object BossFinale {
 
     fun isRunning(boss: UUID): Boolean = finales.containsKey(boss)
 
+    fun isWatching(player: ServerPlayer): Boolean = finales.values.any { it.player === player }
+
     /** false — у этого босса финала нет, он умирает сразу. */
     fun begin(player: ServerPlayer, boss: LivingEntity): Boolean {
         if (pose(boss) == null || !BossesConfig.BATTLE_ANIMATIONS.get() || !boss.isAlive || lost(player, boss)) return false

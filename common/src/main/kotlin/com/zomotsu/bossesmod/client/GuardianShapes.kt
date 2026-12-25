@@ -15,6 +15,7 @@ import com.zomotsu.bossesmod.client.SolidEffects.smooth
 import net.minecraft.client.Minecraft
 import net.minecraft.util.FastColor
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.Interaction
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.phys.Vec3
 import kotlin.math.PI
@@ -211,7 +212,8 @@ class TideShape(boss: LivingEntity, val target: Entity, private val hit: Int, pr
         val height = 4.4 * edge * smooth(4.0, hit + 8.0, t) * (1 - 0.95 * smooth(land + 1.0, land + 9.0, t)) * (1 + 0.09 * sin(column * 9 + t * 0.5))
         val curl = row * (1.15 + 1.25 * smooth(land - 14.0, land.toDouble(), t))
         val along = 2.1 + (reach - 1.7) * travel - column * column * 1.8 + (1 - cos(curl)) * height * 0.62 + 1.4 * smooth(land.toDouble(), land + 6.0, t) * row
-        val wide = 2.8 + 2.6 * travel
+        // Мимо проходит волна поуже, иначе она краем накрыла бы покемона
+        val wide = if (target is Interaction) 2.2 + 0.6 * travel else 2.8 + 2.6 * travel
         val at = from.add(way.scale(along)).add(side.scale(column * wide))
         return Vec3(at.x, floor + 0.03 + sin(curl.coerceAtMost(PI / 2 + 0.75)) * height, at.z)
     }

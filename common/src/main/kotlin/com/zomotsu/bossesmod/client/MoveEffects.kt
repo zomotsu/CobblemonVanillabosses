@@ -19,6 +19,7 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.util.Mth
 import net.minecraft.util.RandomSource
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.Interaction
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon
 import net.minecraft.world.entity.boss.wither.WitherBoss
@@ -394,6 +395,8 @@ object MoveEffects {
         val level = Minecraft.getInstance().level ?: return
         val boss = level.getEntity(payload.boss) as? LivingEntity ?: return
         val target = level.getEntity(payload.target) ?: return
+        // Промах летит в невидимую цель; свою ширину она сама не пересчитывает
+        if (target is Interaction) target.refreshDimensions()
         moves.add(Move(boss, target, payload.style() ?: return, LOOKS[payload.look] ?: NORMAL, payload.hit))
     }
 

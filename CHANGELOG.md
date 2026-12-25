@@ -1,18 +1,25 @@
 # Changelog
 
-## Cobblemon: Boss Battles 1.8.0
+## Cobblemon: Boss Battles 2.0.0
 
 ### Added
 - **Bosses challenge you themselves.** When a boss hits a player who has Pokémon (a Wither skull, the Warden's sonic boom, the Dragon's breath), a battle starts and the player is not hurt. While no battle is possible (the pause after fleeing or losing, all your Pokémon fainted), the boss does not hurt you either, unless you hit it with weapons. Players without Pokémon fight the bosses as in vanilla. The option `bossAttackStartsBattle` turns this off.
-- **Every boss has its own battle scene in the world.** Everything disappears after the battle; `battleScenes` turns it off.
-  - **Ender Dragon:** an End island with obsidian spires rises under you, lifts you to the dragon and brings you back down afterwards. If there is no room above you, the battle takes place on the ground.
-  - **Elder Guardian:** you stand in a big air bubble made of small cubes that shimmers from violet to mint, ripples when a move lands and bursts after the battle (only you see it). A ruined temple with sea lanterns and corals rises around you.
+- **Every boss has its own battle scene in the world.** The light, the sky and the distance take on the mood of the boss. The arena answers hits and falls apart as the boss loses health. Everything disappears after the battle, and your world stays as it was. `battleScenes` turns it off.
+  - **Ender Dragon:** an End island with obsidian spires rises under you, lifts you to the dragon, with a huge moon behind it, and brings you back down afterwards. If there is no room above you, the battle takes place on the ground.
+  - **Elder Guardian:** you stand in a big air bubble made of small cubes that shimmers from violet to mint and ripples when a move lands (only you see it). A ruined temple with sea lanterns and corals rises around you.
   - **Wither:** a giant summoning altar rises behind it, with blackstone towers, skulls and soul fire around.
-  - **Warden:** sculk spreads from it over the ground, the portal frame of an ancient city rises behind it, and giant ribs close over the battle.
-- **Bosses move like Pokémon and their moves can be seen.** They roar when the battle starts, breathe between turns, lunge, jump and flinch. Every kind of move has its own effect in the colors of its type: beams, energy balls with a trail, streams of fire, a rolling wave of water, crystals, ghostly jaws, shockwaves. An earthquake throws pieces of the ground into the air. The vanilla option "Particles" makes the effects lighter. The battle waits until the move lands; damage is the same as before. `battleAnimations` turns this off.
-- When the battle starts, a Wither high above or far away comes down to the ground in front of you, and a Warden right against you steps back, if there is room. Both sides can be seen.
+  - **Warden:** sculk spreads from it over the ground, the portal of an ancient city glows behind it, and giant ribs close over the battle.
+- **Each of the 16 boss moves has its own animation.** The boss moves its own body, and the effect starts there: the Warden fires Boomburst from its chest, the heads of the Wither feed a black hole, the Elder Guardian shoots the crystals off its spikes, the Dragon breathes a serpent of light that coils around your Pokémon. Bosses also roar at the start, breathe between turns and flinch. The battle waits until the move lands; damage is the same as before. A move that misses flies past. The vanilla option "Particles" makes the effects lighter. `battleAnimations` turns this off.
+- **Every boss has its own finale.** A defeated boss does not just fall over:
+  - **Warden:** its heart tears out of its chest and bursts, and the arena falls with it.
+  - **Wither:** its heads go out one by one, then it bursts into light and the clouds part.
+  - **Ender Dragon:** it climbs to the moon for the last time and turns into a constellation, the moon splits in two.
+  - **Elder Guardian:** its eye goes out, its spikes sink, and a column of bubbles carries its spirit away as your bubble pops.
+
+  Loot, experience, advancements and the End portal are the same as before. Leaving the game during a finale does not lose the victory.
+- When the battle starts, a Wither high above or far away comes down to the ground in front of you, and a Warden right against you steps back. If leaves, beams or pillars hide them, they move to where you see them best.
+- Other mobs cannot hurt you while you battle a boss: a blaze or a guardian nearby no longer interferes.
 - The beam of the Elder Guardian goes out when the battle starts.
-- Leaving the game in the middle of a boss battle could, rarely, crash the server while it removed your Pokémon.
 
 ### Changed
 - **Longer, fairer boss battles in the world.** The bosses fell in a few hits, but also knocked out a Pokémon almost every turn. Now they have about twice the health and are closer in level to your party. The Elder Guardian is the easiest and the Ender Dragon the hardest; before, the Wither was harder than the Dragon.
@@ -28,6 +35,9 @@
 - The Elder Guardian has a fourth move, Power Gem, in the world and in its raid.
 - **Raid Dens:** the Ender Dragon raid is level 110 instead of 90 and has about 30% more health. The other three raids are as tough as before.
 - An existing `cobblemon_vanilla_bosses_battles.json` is updated on its own. What you changed stays: if you set the health or the levels of a boss, its health and levels are left alone. `hpMultiplier` also counts in raids, so a boss whose own value you keep has less health there than before.
+
+### Fixed
+- Leaving the game in the middle of a boss battle could, rarely, crash the server while it removed your Pokémon.
 
 ## Cobblemon: Boss Battles 1.7.2
 

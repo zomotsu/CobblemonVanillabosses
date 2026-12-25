@@ -8,6 +8,11 @@ dies as usual, with its normal drops (the Ender Dragon also opens the exit porta
 
 For Minecraft 1.21.1 on NeoForge and Fabric.
 
+| | |
+|---|---|
+| ![The Warden's finale](docs/warden_finale.gif) | ![The Wither's finale](docs/wither_finale.gif) |
+| ![The Ender Dragon's finale](docs/dragon_finale.gif) | ![The Elder Guardian's finale](docs/guardian_finale.gif) |
+
 ## Features
 
 - **Four bosses as battle opponents:**
@@ -20,8 +25,9 @@ For Minecraft 1.21.1 on NeoForge and Fabric.
   | Elder Guardian | Water / Psychic |
 
 - **Bosses challenge you:** when a boss hits you, it starts a Pokémon battle instead of hurting you. If you have no Pokémon, or fight the boss with weapons while no battle is possible, it hurts you as usual. Turn this off with `bossAttackStartsBattle`.
-- **Battle scenes:** an End island lifts you up to the Ender Dragon, a bubble of small cubes surrounds you in a ruined temple near the Elder Guardian, a giant altar and blackstone towers rise around the Wither, an ancient city portal and ribs around the Warden. All of it is gone after the battle. Turn this off with `battleScenes`.
-- **Boss animations:** bosses roar, lunge and flinch like Pokémon, and every kind of move has its own glowing effect: beams, energy balls, fire, waves, crystals, shockwaves. Turn this off with `battleAnimations`.
+- **Battle scenes:** an End island lifts you up to the Ender Dragon in front of a huge moon, a bubble of small cubes surrounds you in a ruined temple near the Elder Guardian, a giant altar and blackstone towers rise around the Wither, an ancient city portal and ribs around the Warden. The arena falls apart as the boss loses health. All of it is gone after the battle, and your world stays as it was. Turn this off with `battleScenes`.
+- **An animation for every move:** each of the 16 boss moves has its own body motion and effect that starts from the boss itself. Bosses also roar, breathe and flinch like Pokémon. Turn this off with `battleAnimations`.
+- **A finale for every boss:** the Warden's heart bursts, the heads of the Wither go out one by one, the Dragon turns into a constellation, a column of bubbles carries the Elder Guardian away.
 - **Starting a battle yourself:** right-click the boss, or aim at it and send out a Pokémon with Cobblemon's send-out key. An
   optional setting starts the battle on its own when you come close.
 - **Fair fights:** the boss cannot be caught, the End Crystals don't heal the Dragon mid-battle, and the Wither must

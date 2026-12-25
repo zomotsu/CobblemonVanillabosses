@@ -74,6 +74,18 @@ object SceneParts {
         return entity
     }
 
+    /** Невидимая цель размером с покемона. */
+    fun decoy(level: ServerLevel, pos: Vec3, width: Float, height: Float): Entity? {
+        val entity = EntityType.INTERACTION.create(level) ?: return null
+        entity.load(CompoundTag().apply { putFloat("width", width); putFloat("height", height) })
+        entity.moveTo(pos.x, pos.y, pos.z, 0f, 0f)
+        entity.refreshDimensions()
+        entity.addTag(TAG)
+        live.add(entity.uuid)
+        level.addFreshEntity(entity)
+        return entity
+    }
+
     /** Плавно меняет размер и место блока за [ticks] тиков. */
     fun morph(entity: Entity, offset: Vec3, scale: Vec3, yaw: Float, ticks: Int) =
         morph(entity, transformation(offset, scale, yaw, entity is Display.ItemDisplay), ticks)

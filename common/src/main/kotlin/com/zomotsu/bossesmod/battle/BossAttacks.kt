@@ -29,6 +29,8 @@ import net.minecraft.world.entity.monster.ElderGuardian
 import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.RenderShape
+import net.minecraft.world.level.ClipContext
+import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 import kotlin.math.PI
@@ -119,11 +121,12 @@ object BossAttacks {
         if (!BossesConfig.BATTLE_ANIMATIONS.get()) return
         val battle = actor.battle
         val active = BossBattleManager.getActiveBattle(actor.entity) ?: return
-        val move = ShowdownInterpreter.lastCauser[battle.battleId]?.effectAt(1)?.id?.let(Moves::getByName) ?: return
+        val message = ShowdownInterpreter.lastCauser[battle.battleId] ?: return
+        val move = message.effectAt(1)?.id?.let(Moves::getByName) ?: return
         val pokemon = target?.takeIf { it !== actor.battlePokemon }?.entity
             ?: battle.getActor(active.player)?.activePokemon?.firstOrNull()?.battlePokemon?.entity
         val landed = try {
-            show(active.player, active.boss, pokemon ?: active.player, move)
+            show(active.player, active.boss, pokemon ?: active.player, move, message.hasOptionalArgument("miss"))
         } catch (t: Throwable) {
             // Украшение не должно ломать бой
             CobblemonVanillaBosses.LOGGER.error("[BossBattle] Could not show the move {}", move.name, t)
@@ -136,10 +139,32 @@ object BossAttacks {
     @JvmStatic
     fun drawsOwnEffect(user: BattlePokemon): Boolean = user.actor is BossBattleActor && BossesConfig.BATTLE_ANIMATIONS.get()
 
-    /** Показывает атаку [move]; возвращает проверку «удар уже достиг цели». */
-    fun show(player: ServerPlayer, boss: LivingEntity, target: Entity, move: MoveTemplate): () -> Boolean {
-        val show = start(player, boss, target, move)
+    /** Показывает атаку [move]; возвращает проверку «удар уже достиг цели». [missed] — атака уйдёт мимо [target]. */
+    fun show(player: ServerPlayer, boss: LivingEntity, target: Entity, move: MoveTemplate, missed: Boolean = false): () -> Boolean {
+        val aim = if (missed) aside(player, boss, target) ?: target else target
+        val show = start(player, boss, aim, move)
         return { show.hit || show !in shows }
+    }
+
+    /** Невидимые цели промахов: кому показываем и сколько тиков осталось. */
+    private class Decoy(val entity: Entity, val viewer: ServerPlayer, var left: Int)
+
+    private val decoys = ArrayList<Decoy>()
+
+    /** Место сбоку от [target], куда уйдёт промах: где свободно и подальше от глаз игрока. */
+    private fun aside(player: ServerPlayer, boss: LivingEntity, target: Entity): Entity? {
+        val level = player.serverLevel()
+        val way = target.position().subtract(boss.position()).multiply(1.0, 0.0, 1.0).normalize()
+        val away = target.bbWidth + 2.6
+        val middle = target.boundingBox.center
+        fun clip(from: Vec3, to: Vec3) = level.clip(ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, target))
+        val spots = listOf(1.0, -1.0).map { middle.add(way.z * away * it, 0.0, -way.x * away * it) }
+        val spot = spots.filter { clip(middle, it).type == HitResult.Type.MISS }.ifEmpty { spots }.maxBy { it.distanceToSqr(player.eyePosition) }
+        val floor = clip(spot, spot.subtract(0.0, middle.y - target.y + 3, 0.0))
+        val y = if (floor.type == HitResult.Type.MISS) target.y else floor.location.y
+        val decoy = SceneParts.decoy(level, Vec3(spot.x, y, spot.z), target.bbWidth, target.bbHeight) ?: return null
+        decoys.add(Decoy(decoy, player, MAX_TICKS + 60))
+        return decoy
     }
 
     private fun start(player: ServerPlayer, boss: LivingEntity, target: Entity, move: MoveTemplate): Show {
@@ -262,6 +287,7 @@ object BossAttacks {
     }
 
     fun tick() {
+        decoys.removeIf { decoy -> (--decoy.left <= 0).also { if (it) SceneParts.discard(decoy.entity) } }
         val iterator = shows.iterator()
         while (iterator.hasNext()) {
             val show = iterator.next()
@@ -279,6 +305,7 @@ object BossAttacks {
 
     /** Игрок вышел: сервер может остановиться следом. */
     fun onPlayerLoggedOut(player: ServerPlayer) {
+        decoys.removeIf { decoy -> (decoy.viewer === player).also { if (it) SceneParts.discard(decoy.entity) } }
         shows.removeIf { show ->
             if (show.viewer !== player) return@removeIf false
             show.voxels.forEach { SceneParts.discard(it.entity) }

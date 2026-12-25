@@ -276,6 +276,13 @@ object BossGameTests {
             player.hurt(source, 3f)
             return player.health < before
         }
+        fun mobHit(): Boolean {
+            player.invulnerableTime = 0
+            val blaze = EntityType.BLAZE.create(helper.level)!!
+            val before = player.health
+            player.hurt(helper.level.damageSources().fireball(net.minecraft.world.entity.projectile.SmallFireball(helper.level, blaze, Vec3(1.0, 0.0, 0.0)), blaze), 1f)
+            return player.health < before
+        }
 
         helper.runAtTickTime(1) {
             boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
@@ -301,8 +308,10 @@ object BossGameTests {
         helper.runAtTickTime(3) {
             helper.assertTrue(BossBattleManager.isBattleActive(boss), "${name(boss)}: its hit did not start a battle")
             helper.assertFalse(hit(), "${name(boss)}: the player was hurt in battle")
+            helper.assertFalse(mobHit(), "${name(boss)}: a blaze hurt the player in battle")
             val active = BossBattleManager.getActiveBattle(boss)!!
             BossBattleManager.forceEndBattleOnDisconnectOrUnload(active, healBoss = false, reason = "test")
+            helper.assertTrue(mobHit(), "${name(boss)}: a blaze does no damage after the battle")
 
             // No Pokemon able to battle: the boss does nothing, until the player hits it.
             player.party().forEach { it.currentHealth = 0 }
@@ -408,7 +417,17 @@ object BossGameTests {
         helper.runAtTickTime(75) {
             helper.assertTrue(landed.values.all { it() }, "${name(boss)}: did not land: ${landed.filterValues { !it() }.keys}")
         }
-        helper.runAtTickTime(125) {
+        fun decoys() = helper.level.getEntitiesOfClass(net.minecraft.world.entity.Interaction::class.java, boss.boundingBox.inflate(40.0))
+        lateinit var missed: () -> Boolean
+        helper.runAtTickTime(80) {
+            helper.assertTrue(decoys().isEmpty(), "${name(boss)}: an attack that hits has a decoy")
+            missed = com.zomotsu.bossesmod.battle.BossAttacks.show(player, boss, player, com.cobblemon.mod.common.api.moves.Moves.getByName("icebeam")!!, true)
+            val decoy = decoys().singleOrNull() ?: error("no decoy")
+            helper.assertTrue(!decoy.boundingBox.inflate(1.5).intersects(player.boundingBox), "${name(boss)}: a miss goes into the target")
+        }
+        helper.runAtTickTime(255) {
+            helper.assertTrue(missed(), "${name(boss)}: the miss holds the battle")
+            helper.assertTrue(decoys().isEmpty(), "${name(boss)}: the decoy is left")
             helper.assertTrue(parts() == 0, "${name(boss)}: ${parts()} blocks are left")
             cleanUp(boss, player)
             helper.succeed()
@@ -619,6 +638,7 @@ object BossGameTests {
         fun loot() = helper.level.getEntitiesOfClass(
             net.minecraft.world.entity.item.ItemEntity::class.java, boss.boundingBox.inflate(6.0)
         ) { it.item.`is`(item) }.sumOf { it.item.count }
+        fun safeFromMobs() = BossEventListener.shouldMobLeavePlayerAlone(player, helper.level.damageSources().mobAttack(EntityType.ZOMBIE.create(helper.level)!!))
         helper.runAtTickTime(1) {
             boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
             player = startBattle(helper, boss)
@@ -633,6 +653,7 @@ object BossGameTests {
             helper.assertTrue(boss.isAlive, "${name(boss)}: killed in its finale")
             helper.assertFalse(BossBattleManager.canStartBattle(player, boss, silent = true), "${name(boss)}: a second battle could start")
             helper.assertTrue(loot() == 0, "${name(boss)}: loot before death")
+            helper.assertTrue(safeFromMobs(), "${name(boss)}: a mob can hurt the player in the finale")
         }
         helper.onEachTick {
             if (won < 0) return@onEachTick
@@ -645,6 +666,7 @@ object BossGameTests {
             if (passed == 130L) {
                 helper.assertTrue(boss.isDeadOrDying, "${name(boss)}: still alive, health ${boss.health}")
                 helper.assertFalse(BossBattleManager.isBattleActive(boss), "${name(boss)}: the finale goes on")
+                helper.assertFalse(safeFromMobs(), "${name(boss)}: mobs cannot hurt the player after the finale")
                 helper.assertTrue(loot() == 1, "${name(boss)}: ${loot()} of $item instead of one")
                 val whole = helper.level.getBlockState(wall).`is`(net.minecraft.world.level.block.Blocks.OAK_PLANKS)
                 helper.level.removeBlock(wall, false)

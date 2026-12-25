@@ -193,7 +193,10 @@ object BubbleScene {
             }
             // Изнутри стенка плотнее к краям экрана, а середина остаётся чистой: там идёт бой
             val aside = if (!inside) 0f else ((0.93f - (x * look.x + y * look.y + z * look.z) / length) / 0.28f).coerceIn(0f, 1f)
-            val alpha = ((if (inside) 0.03f + 0.36f * aside else 0.13f) + 0.16f * film + 0.10f * face.noise + rim + 0.32f * shine + 0.4f * wave) * built * (1 - pop)
+            // Глазами игрока узор и блики еле видны, особенно перед ним
+            val pattern = 0.16f * film + 0.10f * face.noise + 0.32f * shine
+            val density = if (inside) 0.01f + 0.20f * aside + pattern * (0.2f + 0.4f * aside) + 0.2f * wave else 0.13f + pattern + rim + 0.4f * wave
+            val alpha = density * built * (1 - pop)
             // Высота задаёт основной цвет, поверх него ползут розовые и бирюзовые разводы, как на мыльной плёнке
             val height = ((normal.y + 1) / 2 + (face.noise - 0.5f) * 0.12f).coerceIn(0f, 0.999f) * (HEIGHT.size - 1)
             val low = HEIGHT[height.toInt()]

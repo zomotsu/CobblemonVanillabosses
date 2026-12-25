@@ -97,6 +97,13 @@ object BossEventListener {
         return BossBattleManager.isBattleActive(boss) && !BossBattleManager.isExecutingLethalStrike
     }
 
+    /** Моб ранит игрока, пока тот сражается с боссом. true — отменить урон: игрок занят боем и ответить не может. */
+    fun shouldMobLeavePlayerAlone(entity: LivingEntity, source: DamageSource): Boolean {
+        val player = entity as? ServerPlayer ?: return false
+        if (source.entity !is Mob && source.directEntity !is Mob) return false
+        return BossBattleManager.getActiveBattleByPlayer(player) != null || BossFinale.isWatching(player)
+    }
+
     /**
      * Босс ранит игрока. true — отменить урон: вместо него босс вызывает игрока на бой покемонами.
      *

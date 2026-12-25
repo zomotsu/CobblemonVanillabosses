@@ -42,7 +42,7 @@
   "cobblemon_vanilla_bosses.configuration.battleScenes": "Сцены боя",
   "cobblemon_vanilla_bosses.configuration.battleScenes.tooltip": "Вкл: у боя с боссом в мире своя сцена. К Эндер-дракону вас поднимает островок Края и потом опускает обратно, рядом с Древним стражем вас окружает пузырь, вокруг Иссушителя встают алтарь и башни, вокруг Вардена портал древнего города и рёбра. После боя всё исчезает.\nВыкл: бой идёт там, где вы стоите.",
   "cobblemon_vanilla_bosses.configuration.battleAnimations": "Анимации атак",
-  "cobblemon_vanilla_bosses.configuration.battleAnimations.tooltip": "Вкл: босс в бою ревёт, бросается и вздрагивает, как покемон, а его атаки летят в вашего покемона. Бой ждёт попадания, около секунды.\nВыкл: босс стоит неподвижно.",
+  "cobblemon_vanilla_bosses.configuration.battleAnimations.tooltip": "Вкл: босс в бою ревёт, бросается и вздрагивает, как покемон, его атаки летят в вашего покемона, а у побеждённого босса есть свой финал. Бой ждёт попадания, несколько секунд.\nВыкл: босс стоит неподвижно и погибает сразу.",
   "cobblemon_vanilla_bosses.configuration.healBossOnFlee": "Босс лечится",
   "cobblemon_vanilla_bosses.configuration.healBossOnFlee.tooltip": "Вкл: если игрок сбежал или проиграл, здоровье босса снова полное.\nВыкл: у босса остаётся столько здоровья, сколько было к концу боя.",
   "cobblemon_vanilla_bosses.configuration.fleeCooldownSeconds": "Пауза до нового боя",

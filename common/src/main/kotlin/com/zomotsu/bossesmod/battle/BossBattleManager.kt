@@ -32,6 +32,7 @@ import net.minecraft.world.entity.monster.ElderGuardian
 import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.entity.monster.warden.WardenAi
 import net.minecraft.world.level.ClipContext
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import java.util.UUID
@@ -443,6 +444,7 @@ object BossBattleManager {
     /**
      * Визер атакует с высоты или издалека, а Варден вплотную, и там же они застыли бы на весь бой: Визера не видно,
      * Варден закрывает весь экран. Поэтому Визер опускается на землю перед игроком, а Варден отходит назад.
+     * Из-за листвы, балок и столбов босс тоже переступает туда, где его видно лучше всего.
      * Если свободного места рядом нет, босс остаётся где был.
      */
     private fun standInFrontOf(player: ServerPlayer, boss: LivingEntity) {
@@ -450,11 +452,15 @@ object BossBattleManager {
         val away = offset.horizontalDistance()
         val high = offset.y > 3.0
         val overhead = high && away < 6.0
-        if (!high && away in 4.0..12.0) return
+        val level = player.serverLevel()
+        // Стоит удобно: уходить есть смысл, только если его что-то закрывает
+        var best = if (!high && away in 4.0..12.0) shown(player, boss, boss.boundingBox) else 0
+        if (best == SPOTS) return
 
         val yaw = if (overhead || away < 0.5) player.yRot
             else Math.toDegrees(Math.atan2(-offset.x, offset.z)).toFloat()
-        val level = player.serverLevel()
+        var place: Vec3? = null
+        var facing = 0f
         for (turn in intArrayOf(0, 30, -30, 60, -60, 90, -90, 135, -135, 180)) {
             val forward = Vec3.directionFromRotation(0f, yaw + turn)
             for (distance in 7 downTo 5) {
@@ -465,18 +471,36 @@ object BossBattleManager {
                     if (!level.getBlockState(ground).isFaceSturdy(level, ground, Direction.UP)) continue
                     val box = boss.type.dimensions.makeBoundingBox(spot.x, y.toDouble(), spot.z)
                     if (!level.noCollision(boss, box) || level.containsAnyLiquid(box)) continue
-                    val seen = level.clip(
-                        ClipContext(player.eyePosition, box.center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)
-                    ).type == HitResult.Type.MISS
-                    if (!seen) continue
-
-                    boss.moveTo(spot.x, y.toDouble(), spot.z, yaw + turn + 180f, 0f)
-                    boss.yBodyRot = boss.yRot
-                    boss.yHeadRot = boss.yRot
-                    return
+                    val seen = shown(player, boss, box)
+                    if (seen <= best) continue
+                    best = seen
+                    place = Vec3(spot.x, y.toDouble(), spot.z)
+                    facing = yaw + turn + 180f
                 }
             }
+            if (best == SPOTS) break
         }
+        val spot = place ?: return
+        boss.moveTo(spot.x, spot.y, spot.z, facing, 0f)
+        boss.yBodyRot = boss.yRot
+        boss.yHeadRot = boss.yRot
+    }
+
+    private const val SPOTS = 7
+
+    /** Сколько точек босса из [SPOTS] видит игрок: середина, голова, плечи, бока у ног и воздух над головой. 0 — не видно середины. */
+    private fun shown(player: ServerPlayer, boss: LivingEntity, box: AABB): Int {
+        val eye = player.eyePosition
+        val way = box.center.subtract(eye).multiply(1.0, 0.0, 1.0).normalize()
+        val side = Vec3(way.z, 0.0, -way.x).scale(box.xsize * 0.6 + 0.2)
+        val middle = box.center
+        val top = Vec3(middle.x, box.maxY - 0.2, middle.z)
+        val low = Vec3(middle.x, box.minY + 0.7, middle.z)
+        fun seen(at: Vec3) = boss.level().clip(
+            ClipContext(eye, at, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)
+        ).type == HitResult.Type.MISS
+        if (!seen(middle)) return 0
+        return 1 + listOf(top, top.add(side), top.subtract(side), low.add(side), low.subtract(side), top.add(0.0, 1.2, 0.0)).count(::seen)
     }
 
     private fun freeze(boss: LivingEntity) {

@@ -64,7 +64,8 @@ class CobblemonVanillaBossesFabric : ModInitializer {
 
         // LivingIncomingDamageEvent: Fabric API asks at the same place in LivingEntity.hurt.
         ServerLivingEntityEvents.ALLOW_DAMAGE.register { entity, source, _ ->
-            !BossEventListener.shouldCancelDamage(entity) && !BossEventListener.shouldBossHitBecomeBattle(entity, source)
+            !BossEventListener.shouldCancelDamage(entity) && !BossEventListener.shouldMobLeavePlayerAlone(entity, source) &&
+                !BossEventListener.shouldBossHitBecomeBattle(entity, source)
         }
         ServerLivingEntityEvents.AFTER_DEATH.register { entity, _ -> BossEventListener.onLivingDeath(entity) }
 
