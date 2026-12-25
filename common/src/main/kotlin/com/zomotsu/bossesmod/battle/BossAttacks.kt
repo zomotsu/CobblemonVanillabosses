@@ -222,6 +222,7 @@ object BossAttacks {
         if (!BossesConfig.BATTLE_ANIMATIONS.get()) return
         val level = player.serverLevel()
         sendPose(boss, player, BossPose.HURT)
+        GroundScene.flinch(boss)
         val sound = when (boss) {
             is WitherBoss -> SoundEvents.WITHER_HURT
             is Warden -> SoundEvents.WARDEN_HURT
@@ -561,6 +562,7 @@ object BossAttacks {
 
     private fun impact(show: Show) {
         show.hit = true
+        GroundScene.strike(show.boss, goal(show), show.style != MoveStyle.AURA && show.style != MoveStyle.HEART)
         if (show.style == MoveStyle.AURA || show.style == MoveStyle.HEART || show.style == MoveStyle.CROWN) return
         val at = goal(show)
         sound(show, at, SoundEvents.GENERIC_EXPLODE.value(), 1f, 1.2f)

@@ -23,6 +23,7 @@ object NeoForgeClient {
         }
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post::class.java) { _ ->
             BubbleScene.tick()
+            SceneMood.tick()
             MoveEffects.tick()
         }
         NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java) { event ->
@@ -37,6 +38,7 @@ object NeoForgeClient {
                 stack.pushMatrix()
                 stack.mul(event.modelViewMatrix)
                 RenderSystem.applyModelViewMatrix()
+                SceneMood.render(event.camera.position, event.partialTick.getGameTimeDeltaPartialTick(false))
                 BubbleScene.render(event.camera.position, event.partialTick.getGameTimeDeltaPartialTick(false))
                 MoveEffects.render(event.camera.position, event.partialTick.getGameTimeDeltaPartialTick(false))
                 stack.popMatrix()

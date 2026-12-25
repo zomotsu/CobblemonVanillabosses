@@ -27,6 +27,7 @@ class CobblemonVanillaBossesFabricClient : ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(BossMovePayload.TYPE) { payload, _ -> MoveEffects.onMove(payload) }
         ClientTickEvents.END_CLIENT_TICK.register { _ ->
             BubbleScene.tick()
+            SceneMood.tick()
             MoveEffects.tick()
         }
         // Крупная геометрия — вместе с сущностями: так её видят шейдеры
@@ -35,6 +36,7 @@ class CobblemonVanillaBossesFabricClient : ClientModInitializer {
         }
         // После облаков: иначе они рисуются поверх пузыря и эффектов
         WorldRenderEvents.LAST.register { context ->
+            SceneMood.render(context.camera().position, context.tickCounter().getGameTimeDeltaPartialTick(false))
             BubbleScene.render(context.camera().position, context.tickCounter().getGameTimeDeltaPartialTick(false))
             MoveEffects.render(context.camera().position, context.tickCounter().getGameTimeDeltaPartialTick(false))
         }

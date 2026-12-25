@@ -423,6 +423,7 @@ object BossGameTests {
         lateinit var boss: Mob
         lateinit var player: ServerPlayer
         lateinit var ground: Vec3
+        var grown = 0
         val dragon = type == EntityType.ENDER_DRAGON
         fun parts() = helper.level.getEntitiesOfClass(
             net.minecraft.world.entity.Display.BlockDisplay::class.java, net.minecraft.world.phys.AABB.ofSize(ground, 110.0, 130.0, 110.0)
@@ -439,11 +440,18 @@ object BossGameTests {
             player = testPlayer(helper)
             ground = helper.absoluteVec(Vec3(1.5, 1.0, 1.5))
             player.teleportTo(helper.level, ground.x, ground.y, ground.z, 0f, 0f)
+            if (type == EntityType.WARDEN) boss.health = boss.maxHealth * 0.2f
             helper.assertTrue(BossBattleManager.startBattle(player, boss), "the battle did not start")
             helper.assertTrue(BossBattleManager.isBattleActive(boss) != dragon, "the dragon battle must wait for the island")
             helper.assertFalse(BossBattleManager.canStartBattle(player, boss, silent = true), "a second battle could start")
         }
         helper.runAtTickTime(50) { helper.assertTrue(parts() > 40, "${name(boss)}: only ${parts()} decorations") }
+        // The lair of a wounded Warden spreads, and a hit breaks it; all of it has to be gone in the end
+        if (type == EntityType.WARDEN) {
+            helper.runAtTickTime(59) { grown = parts() }
+            helper.runAtTickTime(72) { com.zomotsu.bossesmod.battle.GroundScene.strike(boss, player.position(), true) }
+            helper.runAtTickTime(79) { helper.assertTrue(parts() > grown + 10, "the lair did not spread: $grown, then ${parts()}") }
+        }
         helper.runAtTickTime(80) {
             helper.assertTrue(BossBattleManager.isBattleActive(boss), "${name(boss)}: no battle")
             if (dragon) {

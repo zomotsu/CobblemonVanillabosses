@@ -340,6 +340,9 @@ object MoveEffects {
         moves.add(Move(boss, target, payload.style() ?: return, LOOKS[payload.look] ?: NORMAL, payload.hit))
     }
 
+    /** Сколько тиков осталось до удара босса; меньше нуля — удар уже был, null — он сейчас не бьёт. */
+    fun beforeLanding(boss: LivingEntity): Int? = moves.lastOrNull { it.boss === boss }?.let { it.land - it.ticks }
+
     fun reset() {
         moves.clear()
         effects.clear()

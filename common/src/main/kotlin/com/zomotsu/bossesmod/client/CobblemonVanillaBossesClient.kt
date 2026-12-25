@@ -10,6 +10,7 @@ object CobblemonVanillaBossesClient {
         ClientWorldBattleFlags.reset()
         ClientBossCaches.clearAll()
         BubbleScene.reset()
+        SceneMood.reset()
         BossAnimations.reset()
         MoveEffects.reset()
     }
