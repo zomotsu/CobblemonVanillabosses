@@ -175,46 +175,62 @@ object BossAnimations {
                 }
             }
             // Кости двигает WardenPoses, здесь только прыжок, шаг и вдох
-            BossPose.POUND -> motion.up += 0.6 * sin(PI * ((t - hit + 9) / 9).coerceIn(0.0, 1.0))
-            BossPose.CLAMP -> motion.forward += 0.55 * smooth(hit - 3, hit, t) * (1 - smooth(hit + 8, end, t)) - 0.3 * smooth(4.0, 16.0, t) * (1 - smooth(hit - 3, hit, t))
+            BossPose.POUND -> {
+                val land = WardenPoses.land(pose)
+                motion.up += 0.6 * sin(PI * ((t - hit + 9) / 9).coerceIn(0.0, 1.0)) + 1.3 * sin(PI * ((t - land + 11) / 11).coerceIn(0.0, 1.0))
+                motion.stretch *= 1 - 0.1 * kick(t - hit, 4.0) - 0.16 * kick(t - land, 5.0)
+            }
+            BossPose.CLAMP -> {
+                val land = WardenPoses.land(pose)
+                motion.forward += 0.8 * smooth(land - 3, land, t) * (1 - smooth(land + 8, end, t)) - 0.4 * smooth(land - 15, land - 6, t) * (1 - smooth(land - 3, land, t))
+            }
             BossPose.HEART -> {
-                val beats = kick(t - hit + 16, 3.0) + kick(t - hit + 8, 3.0)
-                motion.size *= 1 + 0.045 * beats + 0.12 * smooth(hit - 4, hit, t) * (1 - smooth(hit + 8, end, t))
+                val beats = kick(t - hit + 34, 3.0) + kick(t - hit + 22, 3.0) + kick(t - hit + 10, 3.0)
+                motion.size *= 1 + 0.045 * beats + 0.16 * smooth(hit - 4, hit, t) * (1 - smooth(hit + 16, end, t))
             }
             // Головы и позвоночник двигает WitherPoses
             BossPose.VORTEX -> {
-                val gather = smooth(0.0, hit - 8, t) * (1 - smooth(hit - 2, hit, t))
-                val burst = smooth(hit - 2, hit + 1, t) * (1 - smooth(hit + 16, end, t))
+                val land = WitherPoses.land(pose)
+                val gather = smooth(0.0, hit - 8, t) * (1 - smooth(hit - 2, hit, t)) + smooth(land - 14, land - 5, t) * (1 - smooth(land - 2, land, t))
+                val burst = smooth(hit - 2, hit + 1, t) * (1 - smooth(land - 14, land - 5, t)) + smooth(land - 2, land, t) * (1 - smooth(land + 12, end, t))
+                motion.roll += burst * 1.4 * sin(t * 3.3) * (1 - smooth(land, land + 6, t))
                 motion.forward += -0.5 * gather + 0.6 * burst
                 motion.pitch += -12 * gather + 13 * burst
                 motion.roll += gather * gather * 1.8 * sin(t * 2.7)
             }
             BossPose.SPIT -> {
                 val back = smooth(0.0, hit - 6, t) * (1 - smooth(hit - 4, hit, t))
-                val spit = smooth(hit - 4, hit, t) * (1 - smooth(hit + 7, end, t))
+                val land = WitherPoses.land(pose)
+                val spit = smooth(hit - 4, hit, t) * (1 - smooth(land + 8, end, t))
                 motion.forward += -0.7 * back + 1.0 * spit
                 motion.up += 0.4 * back
-                motion.pitch += -20 * back + 22 * spit
+                motion.pitch += -20 * back + 22 * spit * (1 - 0.5 * smooth(hit + 6, hit + 14, t)) + 14 * kick(t - land, 5.0)
             }
             BossPose.UPROOT -> {
                 val dig = smooth(0.0, 9.0, t) * (1 - smooth(11.0, 18.0, t))
-                val pull = smooth(11.0, 18.0, t) * (1 - smooth(37.0, 43.0, t))
-                val slam = smooth(37.0, 43.0, t) * (1 - smooth(50.0, end, t))
-                motion.up += -0.35 * dig + 0.9 * pull + 0.1 * slam
-                motion.pitch += 24 * dig - 18 * pull + 26 * slam
+                val land = WitherPoses.land(pose)
+                val cock = smooth(land - 18, land - 9, t) * (1 - smooth(land - 7, land - 1, t))
+                val pull = smooth(11.0, 18.0, t) * (1 - smooth(land - 7, land - 1, t))
+                val slam = smooth(land - 7, land - 1, t) * (1 - smooth(land + 10, end, t))
+                motion.up += -0.35 * dig + 0.9 * pull + 0.1 * slam + 0.35 * cock
+                motion.pitch += 24 * dig - 18 * pull + 26 * slam - 12 * cock
                 motion.forward += 0.3 * dig - 0.5 * pull + 0.8 * slam
                 motion.roll += pull * 2.2 * sin(t * 2.4)
             }
             BossPose.WEAVE -> {
                 val fold = smooth(0.0, 9.0, t) * (1 - smooth(hit - 3, hit, t))
-                val open = smooth(hit - 3, hit + 1, t) * (1 - smooth(hit + 10, end, t))
-                motion.forward += -0.4 * fold + 0.8 * open
+                val land = WitherPoses.land(pose)
+                val open = smooth(hit - 3, hit + 1, t) * (1 - smooth(land + 8, end, t))
+                val push = smooth(hit + 8, land - 8, t) * (1 - smooth(land - 7, land - 2, t))
+                motion.roll += push * 1.8 * sin(t * 3.0)
+                motion.pitch += 14 * push + 12 * kick(t - land, 5.0)
+                motion.forward += -0.4 * fold + 0.8 * open + 0.5 * push
                 motion.pitch += 8 * fold - 16 * open
                 motion.up += 0.55 * fold + 0.3 * open
                 motion.size *= 1 - 0.05 * fold + 0.08 * open
             }
             BossPose.CROWN -> {
-                val rise = smooth(0.0, 14.0, t) * (1 - smooth(end - 12, end, t))
+                val rise = smooth(4.0, 24.0, t) * (1 - smooth(end - 12, end, t))
                 val beat = kick(t - hit, 5.0)
                 motion.up += 0.6 * rise - 0.35 * beat
                 motion.pitch += -8 * rise * (1 - smooth(hit - 3, hit, t)) + 8 * beat
@@ -257,7 +273,13 @@ object BossAnimations {
                     motion.roll += (if (i % 2 == 0) 9 else -9) * recoil
                 }
             }
-            BossPose.SONIC -> if (entity is Warden) sonicBoom(entity, t)
+            BossPose.SONIC -> if (entity is Warden) {
+                sonicBoom(entity, t)
+                // Отдача луча: Вардена отталкивает и трясёт, пока грудь открыта
+                val fire = smooth(hit - 1, hit + 1, t) * (1 - smooth(hit + SonicShape.HOLD, hit + SonicShape.HOLD + 6, t))
+                motion.forward += -0.45 * fire + 0.5 * kick(t - WardenPoses.land(pose), 5.0)
+                motion.roll += fire * 1.3 * sin(t * 3.3)
+            }
             BossPose.HURT -> {
                 val knock = exp(-t / 4.0) * (1 - exp(-t * 1.5)) * 1.4
                 motion.forward -= 0.9 * knock * big
@@ -273,8 +295,8 @@ object BossAnimations {
         val frame = when {
             t < 22 -> t * 1.5
             t < 28 -> 33 + (t - 22)
-            t < 42 -> 39 + (t - 28) * 11 / 14
-            else -> 50 + (t - 42)
+            t < 66 -> 39 + (t - 28) * 9 / 38
+            else -> 48 + (t - 66) * 12 / 22
         }
         // Модель сама прибавит к этому долю тика, поэтому вычитаем её
         val partial = t - Math.floor(t)

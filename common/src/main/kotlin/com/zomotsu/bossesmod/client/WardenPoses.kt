@@ -1,14 +1,27 @@
 package com.zomotsu.bossesmod.client
 
 import com.zomotsu.bossesmod.battle.BossPose
+import com.zomotsu.bossesmod.battle.MoveStyle
 import com.zomotsu.bossesmod.client.SolidEffects.smooth
 import net.minecraft.client.model.geom.ModelPart
 import net.minecraft.util.Mth
+import kotlin.math.sin
 
 /** Движения костей Вардена в его атаках. Кладутся поверх позы покоя, поэтому начинаются и кончаются плавно. */
 object WardenPoses {
 
     private fun rad(degrees: Double) = (degrees * Mth.DEG_TO_RAD).toFloat()
+
+    /** Тик удара по цели. */
+    fun land(pose: BossPose): Double = pose.hitTick + when (pose) {
+        BossPose.SONIC -> MoveStyle.SONIC
+        BossPose.POUND -> MoveStyle.FISSURE
+        BossPose.CLAMP -> MoveStyle.RIBS
+        else -> MoveStyle.HEART
+    }.landAfter(0.0).toDouble()
+
+    /** Удары сердца: три кулаком в грудь и последний, на [hit]. */
+    fun beats(hit: Int) = intArrayOf(hit - 34, hit - 22, hit - 10, hit)
 
     /** Толчок с вершиной в [at]. */
     private fun bump(at: Double, t: Double) = smooth(at - 4, at, t) * (1 - smooth(at, at + 5, t))
@@ -31,33 +44,35 @@ object WardenPoses {
         val left = body.getChild("left_arm")
         val hit = pose.hitTick.toDouble()
         val end = pose.length.toDouble()
+        val land = land(pose)
         when (pose) {
-            // Заносит обе руки над головой и вбивает кулаки в землю
+            // Заносит обе руки над головой и вбивает кулаки в землю, потом ещё раз
             BossPose.POUND -> {
-                val raise = smooth(0.0, hit - 7, t) * (1 - smooth(hit - 4, hit, t))
-                val slam = smooth(hit - 4, hit, t) * (1 - smooth(hit + 14, end, t))
+                val raise = smooth(0.0, hit - 7, t) * (1 - smooth(hit - 4, hit, t)) + smooth(land - 24, land - 10, t) * (1 - smooth(land - 4, land, t))
+                val slam = smooth(hit - 4, hit, t) * (1 - smooth(land - 24, land - 10, t)) + smooth(land - 4, land, t) * (1 - smooth(land + 14, end, t))
                 body.xRot += rad(-22 * raise + 50 * slam)
                 body.y += (3 * slam).toFloat()
                 head.xRot += rad(-15 * raise - 32 * slam)
                 for (part in listOf(right, left)) arm(part, part === right, (raise + slam).coerceAtMost(1.0), (-168 * raise - 68 * slam) / (raise + slam).coerceAtLeast(0.01), 0.0, 10 * raise)
             }
-            // Разводит руки, как раскрытую пасть, и смыкает их вместе с рёбрами у цели
+            // Руки повторяют рёбра у цели: сжимают, распахиваются и смыкаются
             BossPose.CLAMP -> {
-                val open = smooth(3.0, hit - 11, t) * (1 - smooth(hit + 13, end, t))
-                val wide = smooth(hit - 7, hit - 3, t)
-                val close = smooth(hit - 3, hit, t)
-                body.xRot += rad(open * (-14 * (1 - close) + 26 * close))
+                val open = smooth(3.0, hit - 4, t) * (1 - smooth(land + 14, end, t))
+                val squeeze = smooth(hit + 8, hit + 18, t) * (1 - smooth(land - 15, land - 6, t))
+                val wide = smooth(land - 15, land - 6, t)
+                val close = smooth(land - 3, land, t)
+                body.xRot += rad(open * ((-14 - 10 * wide + 16 * squeeze) * (1 - close) + 26 * close))
                 head.xRot += rad(open * (-18 * (1 - close) + 14 * close))
-                for (part in listOf(right, left)) arm(part, part === right, open, -84.0, Mth.lerp(close, 54.0 + 14 * wide, -24.0), 0.0)
+                for (part in listOf(right, left)) arm(part, part === right, open, -84.0, Mth.lerp(close, 54.0 + 18 * wide - 44 * squeeze + 2.5 * squeeze * sin(t * 1.4), -24.0), 0.0)
             }
-            // Бьёт себя в грудь правой, потом левой, и распахивается с рёвом
+            // Бьёт себя в грудь правой, левой, правой и распахивается с рёвом
             BossPose.HEART -> {
-                val ready = smooth(0.0, 7.0, t) * (1 - smooth(hit + 11, end, t))
-                val flare = smooth(hit - 4, hit, t) * (1 - smooth(hit + 10, end - 2, t))
+                val ready = smooth(0.0, 9.0, t) * (1 - smooth(hit + 18, end, t))
+                val flare = smooth(hit - 4, hit, t) * (1 - smooth(hit + 17, end - 2, t))
                 body.xRot += rad(18 * ready * (1 - flare) - 24 * flare)
                 head.xRot += rad(20 * ready * (1 - flare) - 38 * flare)
                 for (part in listOf(right, left)) {
-                    val beat = bump(if (part === right) hit - 16 else hit - 8, t)
+                    val beat = if (part === right) bump(hit - 34, t) + bump(hit - 10, t) else bump(hit - 22, t)
                     arm(
                         part, part === right, ready, Mth.lerp(flare, -78.0 + 14 * beat, -35.0),
                         Mth.lerp(flare, Mth.lerp(beat, 20.0, -52.0), 0.0), 72 * flare

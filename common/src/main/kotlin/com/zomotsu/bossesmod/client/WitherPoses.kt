@@ -1,9 +1,11 @@
 package com.zomotsu.bossesmod.client
 
 import com.zomotsu.bossesmod.battle.BossPose
+import com.zomotsu.bossesmod.battle.MoveStyle
 import com.zomotsu.bossesmod.client.SolidEffects.smooth
 import net.minecraft.client.model.geom.ModelPart
 import net.minecraft.util.Mth
+import kotlin.math.sin
 
 /** Движения костей Иссушителя: три головы, плечи, рёбра и хвост позвоночника. Наклон всего тела — в BossAnimations. */
 object WitherPoses {
@@ -11,6 +13,15 @@ object WitherPoses {
     private val PARTS = listOf("shoulders", "ribcage", "tail", "center_head", "right_head", "left_head")
 
     fun fits(root: ModelPart) = PARTS.all(root::hasChild)
+
+    /** Тик удара по цели. */
+    fun land(pose: BossPose): Double = pose.hitTick + when (pose) {
+        BossPose.VORTEX -> MoveStyle.HOLE
+        BossPose.SPIT -> MoveStyle.SKULL
+        BossPose.UPROOT -> MoveStyle.ROOTS
+        BossPose.WEAVE -> MoveStyle.SPHERE
+        else -> MoveStyle.CROWN
+    }.landAfter(0.0).toDouble()
 
     private fun rad(degrees: Double) = (degrees * Mth.DEG_TO_RAD).toFloat()
 
@@ -45,10 +56,12 @@ object WitherPoses {
         if (pose == null) return
         val hit = pose.hitTick.toDouble()
         val end = pose.length.toDouble()
+        val land = land(pose)
         when (pose) {
             BossPose.VORTEX -> {
-                val gather = smooth(0.0, hit - 8, t) * (1 - smooth(hit - 2, hit, t))
-                val burst = smooth(hit - 2, hit + 1, t) * (1 - smooth(hit + 16, end, t))
+                // Собрал, выбросил и держит, снова вдохнул в тишине и взорвал
+                val gather = smooth(0.0, hit - 8, t) * (1 - smooth(hit - 2, hit, t)) + smooth(land - 14, land - 5, t) * (1 - smooth(land - 2, land, t))
+                val burst = smooth(hit - 2, hit + 1, t) * (1 - smooth(land - 14, land - 5, t)) + smooth(land - 2, land, t) * (1 - smooth(land + 12, end, t))
                 head(middle, 0, gather + burst, 14 * gather - 12 * burst, ahead = -1.5 * gather + 3 * burst, up = 1.5 * gather)
                 for ((part, hand) in sides) head(part, hand, gather + burst, 4 * gather - 8 * burst, 46 * gather - 24 * burst, 3 * gather + burst, tilt = 14 * gather - 16 * burst)
                 tail.xRot += rad(34 * gather - 40 * burst)
@@ -56,15 +69,17 @@ object WitherPoses {
             }
             BossPose.SPIT -> {
                 val back = smooth(0.0, hit - 6, t) * (1 - smooth(hit - 4, hit, t))
-                val spit = smooth(hit - 4, hit, t) * (1 - smooth(hit + 7, end, t))
-                head(middle, 0, back + spit, -34 * back + 6 * spit, ahead = -3 * back + 5 * spit, up = 1.5 * back)
-                for ((part, hand) in sides) head(part, hand, back + spit, -26 * back - 6 * spit, 34 * back - 12 * spit, -spit, tilt = -10 * back + 12 * spit)
+                val spit = smooth(hit - 4, hit, t) * (1 - smooth(land + 8, end, t))
+                // Иссушитель жуёт вместе со своим черепом
+                val chew = smooth(hit + SkullShape.FLIGHT, hit + SkullShape.FLIGHT + 4, t) * (1 - smooth(land, land + 4, t)) * 9 * sin(t * 1.7) + 26 * smooth(land - 7, land - 2, t) * (1 - smooth(land - 2, land + 1, t))
+                head(middle, 0, back + spit, -34 * back + 6 * spit - chew, ahead = -3 * back + 5 * spit, up = 1.5 * back)
+                for ((part, hand) in sides) head(part, hand, back + spit, -26 * back - 6 * spit - chew * 0.6, 34 * back - 12 * spit, -spit, tilt = -10 * back + 12 * spit)
                 tail.xRot += rad(30 * back - 52 * spit)
             }
             BossPose.UPROOT -> {
                 val dig = smooth(0.0, 9.0, t) * (1 - smooth(11.0, 18.0, t))
-                val pull = smooth(11.0, 18.0, t) * (1 - smooth(37.0, 43.0, t))
-                val slam = smooth(37.0, 43.0, t) * (1 - smooth(50.0, end, t))
+                val pull = smooth(11.0, 18.0, t) * (1 - smooth(land - 7, land - 1, t))
+                val slam = smooth(land - 7, land - 1, t) * (1 - smooth(land + 10, end, t))
                 val all = dig + pull + slam
                 head(middle, 0, all, 40 * dig - 42 * pull + 14 * slam, ahead = 2 * dig - pull + 3 * slam, up = -1.5 * dig + 1.5 * pull)
                 // Боковые головы смотрят каждая на свой корень
@@ -74,14 +89,14 @@ object WitherPoses {
             }
             BossPose.WEAVE -> {
                 val fold = smooth(0.0, 9.0, t) * (1 - smooth(hit - 3, hit, t))
-                val open = smooth(hit - 3, hit + 1, t) * (1 - smooth(hit + 10, end, t))
+                val open = smooth(hit - 3, hit + 1, t) * (1 - smooth(land + 8, end, t))
                 head(middle, 0, fold + open, 58 * fold - 26 * open, ahead = 4 * fold, up = 1.5 * open)
                 for ((part, hand) in sides) head(part, hand, fold + open, 40 * fold - 18 * open, 50 * fold - 34 * open, 3 * fold, tilt = 16 * fold - 22 * open)
                 tail.xRot += rad(-34 * fold + 30 * open)
                 ribs.xRot += rad(10 * fold - 10 * open)
             }
             BossPose.CROWN -> {
-                val rise = smooth(0.0, 12.0, t) * (1 - smooth(hit - 3, hit, t))
+                val rise = smooth(4.0, 22.0, t) * (1 - smooth(hit - 3, hit, t))
                 val rule = smooth(hit - 3, hit, t) * (1 - smooth(end - 12, end, t))
                 head(middle, 0, rise + rule, -44 * rise + 12 * rule, up = 2 * rise + rule)
                 for ((part, hand) in sides) head(part, hand, rise + rule, -38 * rise + 8 * rule, 24 * rise - 26 * rule, up = 1.5 * rise + 2 * rule, tilt = -14 * rise + 12 * rule)

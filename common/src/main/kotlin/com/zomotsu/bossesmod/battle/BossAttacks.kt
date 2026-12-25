@@ -324,28 +324,44 @@ object BossAttacks {
                 if (t == 1) sound(show, mouth, SoundEvents.WARDEN_SONIC_CHARGE, 3f, 1.25f)
                 if (t == 6 || t == 16) sound(show, mouth, SoundEvents.WARDEN_HEARTBEAT, 3f, 0.8f)
                 if (t == hit) sound(show, mouth, SoundEvents.WARDEN_SONIC_BOOM, 3f, 0.9f)
-                if (t == show.land) sound(show, goal(show), SoundEvents.SCULK_CATALYST_BLOOM, 3f, 0.6f)
+                // Пока грудь держит луч, каждый обруч звука гудит
+                if (t in hit + 5..hit + 24 && t % 5 == 0) sound(show, goal(show), SoundEvents.WARDEN_SONIC_BOOM, 0.7f, 1.3f + (t - hit) * 0.02f)
+                if (t == show.land - 10 || t == show.land - 4) sound(show, goal(show), SoundEvents.WARDEN_HEARTBEAT, 3f, 0.6f)
+                if (t == show.land) {
+                    sound(show, goal(show), SoundEvents.WARDEN_SONIC_BOOM, 3f, 0.6f)
+                    sound(show, goal(show), SoundEvents.SCULK_CATALYST_BLOOM, 3f, 0.6f)
+                }
             }
             MoveStyle.FISSURE -> {
                 if (t == 1) sound(show, mouth, SoundEvents.WARDEN_ANGRY, 2f, 0.8f)
                 if (t == hit) stomp(show)
-                if (t in hit..show.land && (t - hit) % 3 == 0) {
-                    val part = (t - hit) / (show.land - hit).toDouble()
+                if (t in hit..hit + 18 && (t - hit) % 3 == 0) {
+                    val part = (t - hit) / 18.0
                     sound(show, show.boss.position().lerp(show.target.position(), part), SoundEvents.DEEPSLATE_BREAK, 3f, 0.5f)
                 }
-                if (t == show.land - 4) sound(show, goal(show), SoundEvents.EVOKER_FANGS_ATTACK, 2f, 0.6f)
+                if (t in hit + 18..hit + 24 && t % 3 == 0) sound(show, goal(show), SoundEvents.DEEPSLATE_PLACE, 3f, 0.5f)
+                if (t == show.land - 16) sound(show, mouth, SoundEvents.WARDEN_ROAR, 2f, 1.5f)
+                if (t == show.land) {
+                    stomp(show)
+                    sound(show, goal(show), SoundEvents.MACE_SMASH_GROUND_HEAVY, 3f, 0.6f)
+                }
+                if (t in show.land + 4..show.land + 24 && t % 5 == 0) sound(show, goal(show), SoundEvents.DEEPSLATE_BREAK, 2f, 0.6f)
             }
             MoveStyle.RIBS -> {
                 if (t == 2) sound(show, mouth, SoundEvents.WARDEN_AGITATED, 2f, 0.8f)
                 if (t in 4..16 && t % 4 == 0) sound(show, goal(show), SoundEvents.SCULK_BLOCK_SPREAD, 3f, 0.7f)
-                if (t == hit - 14) sound(show, goal(show), SoundEvents.BONE_BLOCK_BREAK, 2f, 0.5f)
-                if (t == hit) {
+                if (t == hit - 6 || t == hit) sound(show, goal(show), SoundEvents.BONE_BLOCK_BREAK, 2f, 0.5f)
+                // Рёбра скрипят, пока сжимают
+                if (t in hit + 9..hit + 20 && t % 4 == 0) sound(show, goal(show), SoundEvents.BONE_BLOCK_HIT, 3f, 0.5f)
+                if (t == show.land - 14) sound(show, mouth, SoundEvents.WARDEN_ANGRY, 2f, 0.7f)
+                if (t == show.land) {
                     sound(show, goal(show), SoundEvents.WARDEN_ATTACK_IMPACT, 3f, 0.8f)
                     sound(show, goal(show), SoundEvents.EVOKER_FANGS_ATTACK, 2f, 0.7f)
                 }
-                if (t == hit + 5) sound(show, goal(show), SoundEvents.SOUL_ESCAPE.value(), 3f, 0.8f)
+                if (t == show.land + 5) sound(show, goal(show), SoundEvents.SOUL_ESCAPE.value(), 3f, 0.8f)
+                if (t == show.land + 8 || t == show.land + 14) sound(show, goal(show), SoundEvents.BONE_BLOCK_BREAK, 3f, 0.8f)
             }
-            MoveStyle.HEART -> if (t == hit - 16 || t == hit - 8 || t == hit) {
+            MoveStyle.HEART -> if (t == hit - 34 || t == hit - 22 || t == hit - 10 || t == hit) {
                 sound(show, mouth, if (t == hit) SoundEvents.WARDEN_ROAR else SoundEvents.WARDEN_HEARTBEAT, 3f, if (t == hit) 1.3f else 0.7f)
                 // Вспыхивают усики на голове
                 show.level.broadcastEntityEvent(show.boss, 61.toByte())
@@ -356,12 +372,19 @@ object BossAttacks {
                     sound(show, mouth, SoundEvents.WITHER_SHOOT, 2f, 0.5f)
                     sound(show, mouth, SoundEvents.ENDERMAN_TELEPORT, 2f, 0.5f)
                 }
-                if (t == show.land + 5) sound(show, goal(show), SoundEvents.SOUL_ESCAPE.value(), 3f, 0.6f)
+                if (t in hit + 4..hit + 22 && t % 6 == 0) sound(show, goal(show), SoundEvents.SOUL_ESCAPE.value(), 3f, 0.5f)
+                if (t == show.land - 12) sound(show, goal(show), SoundEvents.RESPAWN_ANCHOR_CHARGE, 2f, 0.5f)
+                if (t == show.land) sound(show, goal(show), SoundEvents.WITHER_BREAK_BLOCK, 1f, 0.6f)
             }
             MoveStyle.SKULL -> {
                 if (t == 2) sound(show, mouth, SoundEvents.WITHER_AMBIENT, 1.5f, 0.6f)
                 if (t == hit) sound(show, mouth, SoundEvents.WITHER_SHOOT, 2f, 0.6f)
-                if (t == show.land) sound(show, goal(show), SoundEvents.EVOKER_FANGS_ATTACK, 2f, 0.6f)
+                if (t == hit + 17) sound(show, goal(show), SoundEvents.EVOKER_FANGS_ATTACK, 3f, 0.5f)
+                if (t in hit + 19..show.land - 4 && t % 4 == 0) sound(show, goal(show), SoundEvents.BONE_BLOCK_HIT, 3f, 0.5f)
+                if (t == show.land) {
+                    sound(show, goal(show), SoundEvents.BONE_BLOCK_BREAK, 3f, 0.6f)
+                    sound(show, goal(show), SoundEvents.WITHER_BREAK_BLOCK, 1f, 0.7f)
+                }
             }
             MoveStyle.ROOTS -> {
                 if (t == 4 || t == 9) sound(show, show.boss.position(), SoundEvents.SOUL_SAND_BREAK, 3f, 0.6f)
@@ -369,6 +392,7 @@ object BossAttacks {
                     sound(show, show.boss.position(), SoundEvents.BONE_BLOCK_BREAK, 3f, 0.5f)
                     sound(show, mouth, SoundEvents.WITHER_HURT, 1.2f, 0.6f)
                 }
+                if (t in hit..show.land - 14 && t % 6 == 0) sound(show, mouth, SoundEvents.SLIME_BLOCK_PLACE, 3f, 0.5f)
                 if (t == show.land - 7) sound(show, mouth, SoundEvents.PLAYER_ATTACK_SWEEP, 3f, 0.5f)
                 if (t == show.land) {
                     sound(show, goal(show), SoundEvents.BONE_BLOCK_BREAK, 3f, 0.6f)
@@ -376,12 +400,20 @@ object BossAttacks {
                 }
             }
             MoveStyle.SPHERE -> {
-                if (t in 4..18 && t % 5 == 4) sound(show, mouth, SoundEvents.SOUL_ESCAPE.value(), 3f, 0.7f + t * 0.03f)
+                if (t in 4..28 && t % 5 == 4) sound(show, mouth, SoundEvents.SOUL_ESCAPE.value(), 3f, 0.7f + t * 0.02f)
                 if (t == hit) sound(show, mouth, SoundEvents.WITHER_SHOOT, 2f, 1.2f)
+                // Сверлит
+                if (t in hit + 8..show.land - 8 && t % 3 == 0) sound(show, goal(show), SoundEvents.GRINDSTONE_USE, 1f, 1f + (t - hit) * 0.03f)
+                if (t == show.land) sound(show, goal(show), SoundEvents.WARDEN_SONIC_BOOM, 1.5f, 1.4f)
             }
             MoveStyle.CROWN -> {
                 if (t == 2) sound(show, mouth, SoundEvents.RESPAWN_ANCHOR_CHARGE, 2f, 0.5f)
-                if (t == hit) sound(show, mouth, SoundEvents.WITHER_AMBIENT, 2f, 0.5f)
+                if (t in 3..12 && t % 3 == 0) sound(show, mouth, SoundEvents.AMETHYST_CLUSTER_PLACE, 3f, 0.5f)
+                if (t in hit - 14..hit - 5 && t % 3 == 0) sound(show, mouth, SoundEvents.AMETHYST_BLOCK_HIT, 3f, 0.5f)
+                if (t == hit) {
+                    sound(show, mouth, SoundEvents.WITHER_AMBIENT, 2f, 0.5f)
+                    sound(show, mouth, SoundEvents.WITHER_BREAK_BLOCK, 1f, 0.6f)
+                }
             }
             MoveStyle.FREEZE -> {
                 if (t == 1) sound(show, mouth, SoundEvents.GUARDIAN_ATTACK, 2f, 1.4f)

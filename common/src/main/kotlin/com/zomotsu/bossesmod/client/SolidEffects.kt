@@ -26,23 +26,24 @@ object SolidEffects {
     private fun texture(name: String) = ResourceLocation.fromNamespaceAndPath(CobblemonVanillaBosses.MODID, "textures/effect/$name.png")
 
     /** Своя текстура каждого босса и то, что в ней светится. */
-    enum class Sheet(name: String) {
-        WARDEN("warden"), WITHER("wither"), GUARDIAN("guardian");
+    enum class Sheet(name: String, val rows: Int = 8, vararg val light: Int) {
+        WARDEN("warden", 8, GLARE), WITHER("wither", 10, DIRE, SOUL), GUARDIAN("guardian");
 
         // Вода и лёд стража просвечивают
         val body: RenderType = if (name == "guardian") RenderType.entityTranslucent(texture(name)) else RenderType.entityCutoutNoCull(texture(name))
         val glow: RenderType = RenderType.eyes(texture("${name}_glow"))
     }
 
-    /** Рядов в текстуре Вардена: лента, пятно, камень, кость, трещина, поросль. */
-    private const val ROWS = 8
+    /** Ряды Вардена: лента, пятно, камень, кость, трещина, поросль, белый свет, осколок эха. */
     const val RIBBON = 0
     const val STAIN = 1
     const val STONE = 2
     const val BONE = 3
     const val CRACK = 4
     const val CREEP = 5
-    /** Ряды Иссушителя: лента тени, песок душ, чёрный шип, кость, гниль, огонь душ, пустота, сфера. */
+    const val GLARE = 6
+    const val ECHO = 7
+    /** Ряды Иссушителя: лента тени, песок душ, чёрный шип, кость, гниль, огонь душ, пустота, сфера, лиловый свет, жижа. */
     const val SHADE = 0
     const val SAND = 1
     const val SPIKE = 2
@@ -51,6 +52,8 @@ object SolidEffects {
     const val SOUL = 5
     const val VOID = 6
     const val ORB = 7
+    const val DIRE = 8
+    const val GOO = 9
     /** Ряды Древнего стража: лёд, иней, призмарин, вода, пена, луч, кристалл, нить взгляда. */
     const val ICE = 0
     const val FROST = 1
@@ -88,7 +91,7 @@ object SolidEffects {
             val own = shapes.filter { it.sheet == sheet }
             if (own.isEmpty()) continue
             for ((type, glow) in listOf(sheet.body to false, sheet.glow to true)) {
-                val pen = Pen(buffers.getBuffer(type), camera, glow || sheet == Sheet.GUARDIAN)
+                val pen = Pen(buffers.getBuffer(type), camera, glow || sheet == Sheet.GUARDIAN, sheet)
                 for (shape in own) shape.draw(pen, (shape.age + partialTick).toDouble(), partialTick)
                 buffers.endBatch(type)
             }
@@ -99,23 +102,31 @@ object SolidEffects {
         buffers.endBatch()
     }
 
-    class Pen(private val buffer: VertexConsumer, private val camera: Vec3, private val bright: Boolean) {
+    class Pen(private val buffer: VertexConsumer, private val camera: Vec3, private val bright: Boolean, private val sheet: Sheet) {
+        private val ROWS = sheet.rows
         var light = LightTexture.FULL_BRIGHT
         /** Оттенок следующих граней. */
         var tint = -1
         private var flat = false
+        /** Ряд из чистого света: яркий и без теней при любом освещении. */
+        private var lit = false
+        /** Грани бруска смотрят внутрь; у Вардена и Иссушителя их надо вывернуть, иначе не видно их свечения. */
+        private var flip = false
 
         fun lightAt(at: Vec3) {
             light = if (bright) LightTexture.FULL_BRIGHT else LevelRenderer.getLightColor(Minecraft.getInstance().level!!, BlockPos.containing(at))
         }
 
         /** Луч и нить взгляда не затеняются: их слой свечения гасит туман, когда камера под водой. */
-        private fun begin(row: Int) { flat = bright && (row == BEAM || row == GAZE) }
+        private fun begin(row: Int) {
+            lit = row in sheet.light
+            flat = lit || sheet == Sheet.GUARDIAN && bright && (row == BEAM || row == GAZE)
+        }
 
         private fun corner(at: Vec3, u: Float, v: Float, side: Vec3) {
             val normal = if (flat) Vec3(0.0, 1.0, 0.0) else side
             buffer.addVertex(at.x.toFloat(), at.y.toFloat(), at.z.toFloat()).setColor(tint).setUv(u, v)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(normal.x.toFloat(), normal.y.toFloat(), normal.z.toFloat())
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(if (lit) LightTexture.FULL_BRIGHT else light).setNormal(normal.x.toFloat(), normal.y.toFloat(), normal.z.toFloat())
         }
 
         /** Плитка с серединой [at] и полуосями [a] и [b]; [row] — ряд текстуры. */
@@ -124,6 +135,14 @@ object SolidEffects {
             val place = at.subtract(camera)
             val normal = a.cross(b).normalize()
             val v = row / ROWS.toFloat()
+            if (flip) {
+                val out = normal.scale(-1.0)
+                corner(place.subtract(a).add(b), u, v + 1f / ROWS, out)
+                corner(place.add(a).add(b), u + long, v + 1f / ROWS, out)
+                corner(place.add(a).subtract(b), u + long, v, out)
+                corner(place.subtract(a).subtract(b), u, v, out)
+                return
+            }
             corner(place.subtract(a).subtract(b), u, v, normal)
             corner(place.add(a).subtract(b), u + long, v, normal)
             corner(place.add(a).add(b), u + long, v + 1f / ROWS, normal)
@@ -207,12 +226,14 @@ object SolidEffects {
             val side = a.cross(out).normalize()
             val b = side.scale(width / 2 * near)
             val c = side.cross(a).normalize().scale(thick / 2 * near)
+            flip = sheet != Sheet.GUARDIAN
             tile(middle.add(c), a, b, u, 0.25f, row)
             tile(middle.subtract(c), b, a, u, 0.25f, row)
             tile(middle.add(b), c, a, u, 0.25f, row)
             tile(middle.subtract(b), a, c, u, 0.25f, row)
             tile(middle.add(a), b, c, u, 0.25f, row)
             tile(middle.subtract(a), c, b, u, 0.25f, row)
+            flip = false
         }
     }
 
