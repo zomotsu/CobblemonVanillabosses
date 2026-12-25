@@ -117,13 +117,30 @@ object SceneMood {
     private var flare = 0f
     private var oldFlare = 0f
     private var ticks = 0
+    /** Сколько тиков назад разошлись тучи; -1 — не расходились. */
+    private var dawn = -1
+    /** Для какого [dawn] построен купол. */
+    private var parted = -1
+    private var spot = Vec3.ZERO
+    private const val DAWN = 110
 
     fun reset() {
         boss = null
         strength = 0f; oldStrength = 0f
         dip = 0f; oldDip = 0f
         flare = 0f; oldFlare = 0f
+        dawn = -1
     }
+
+    /** Тучи расходятся от зенита, и на место гибели [at] падает луч света. */
+    fun part(at: Vec3) {
+        flare = 1f
+        dawn = 0
+        spot = at
+    }
+
+    /** Насколько разошлись тучи, от 0 до 1. */
+    private fun open(): Float = if (dawn < 0) 0f else SolidEffects.smooth(6.0, 56.0, dawn.toDouble()).toFloat()
 
     /** Небо вспыхивает. */
     fun flash() {
@@ -141,7 +158,7 @@ object SceneMood {
         val found = if (!BossesConfig.BATTLE_SCENES.get()) null
             else level.getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(40.0)) {
                 // Дракона держит сцена, ИИ у него не отключён
-                BossAnimations.isBoss(it) && (BossAnimations.perish(it)?.let { t -> t < BossFinale.END } ?: (battle && (it.isNoAi || it is EnderDragon)))
+                BossAnimations.isBoss(it) && (BossAnimations.perish(it)?.let { t -> t < BossFinale.end(it) } ?: (battle && (it.isNoAi || it is EnderDragon)))
             }.minByOrNull { it.distanceToSqr(player) }
         if (found != null && (found !== boss || strength == 0f)) {
             boss = found
@@ -150,18 +167,21 @@ object SceneMood {
             forward = if (line.length() < 0.5) Vec3.directionFromRotation(0f, player.yRot) else line.normalize()
             tone = tone(found)
             built = -100
+            shelled = null
+            dawn = -1
             floor = if (found is EnderDragon) player.y else center.y
             gate = found.position().add(forward.scale(tone.gate)).let { Vec3(it.x, (if (found is EnderDragon) player.y else found.y) + tone.gateUp, it.z) }
         }
+        if (dawn >= 0 && ++dawn > DAWN) dawn = -1
         oldStrength = strength
         oldDip = dip
         oldFlare = flare
         // Кто ушёл далеко от арены, видит обычный мир
         val near = minecraft.gameRenderer.mainCamera.position.distanceTo(center) < tone.shells[0] - 3
-        strength = (strength + if (found != null && near) 0.025f else -0.05f).coerceIn(0f, 1f)
+        strength = (strength + if (found != null && near) 0.025f else if (dawn >= 0) -0.016f else -0.05f).coerceIn(0f, 1f)
         // В финале свет проваливается дважды: сердце вырывается, потом лопается
         val death = boss?.takeIf { !it.isRemoved }?.let { BossAnimations.perish(it) }?.toInt()
-        val moment = if (death != null) (if (death <= BossPose.PERISH.hitTick) BossPose.PERISH.hitTick else BossFinale.END) - death
+        val moment = if (death != null) boss!!.let { val hit = BossFinale.pose(it)!!.hitTick; if (death <= hit) hit else BossFinale.end(it) } - death
             else found?.let(MoveEffects::beforeLanding)
         dip += ((if (moment != null && moment in 1..13) 1f else 0f) - dip) * if (moment != null && moment > 0) 0.22f else 0.5f
         flare = if (moment != null && moment == 0) 1f else flare * 0.88f
@@ -171,6 +191,11 @@ object SceneMood {
 
     /** После всего мира; матрица вида уже повёрнута по камере. */
     fun render(camera: Vec3, partial: Float) {
+        mood(camera, partial)
+        if (dawn >= 0) sunbeam(camera, dawn + partial)
+    }
+
+    private fun mood(camera: Vec3, partial: Float) {
         val shown = SolidEffects.smooth(0.0, 1.0, Mth.lerp(partial, oldStrength, strength).toDouble()).toFloat()
         val boss = boss ?: return
         if (shown <= 0f) return
@@ -193,8 +218,10 @@ object SceneMood {
             MIST_MESH.upload { mist(it, ticks.toFloat()) }
             SKY_MESH.upload { sky(it, ticks.toFloat()) }
         }
-        if (shelled !== tone) {
+        // Пока тучи расходятся, купол меняется, но не чаще раза в тик
+        if (shelled !== tone || parted != dawn) {
             shelled = tone
+            parted = dawn
             SHELL_MESH.upload(::shells)
         }
         SHELL_MESH.draw(at, shown * (tone.thick + 0.08f * hurt + 0.06f * dark))
@@ -338,6 +365,7 @@ object SceneMood {
     }
 
     private fun shells(buffer: BufferBuilder) {
+        val open = open()
         val top = tone.top
         val under = tone.low
         for (radius in tone.shells) for (i in 0 until AROUND) for (j in 0 until ROWS) {
@@ -346,7 +374,7 @@ object SceneMood {
                 // У горизонта тьма отдаёт цветом босса, над головой почти чёрная
                 val low = (1 - Math.abs(way.y - 0.05f) * 2.4f).coerceIn(0f, 1f)
                 buffer.addVertex(way.x * radius, way.y * radius, way.z * radius)
-                    .setColor(Mth.lerp(low, top.red, under.red), Mth.lerp(low, top.green, under.green), Mth.lerp(low, top.blue, under.blue), 1f)
+                    .setColor(Mth.lerp(low, top.red, under.red), Mth.lerp(low, top.green, under.green), Mth.lerp(low, top.blue, under.blue), if (open == 0f) 1f else ((1.25f - open * 1.6f - way.y) * 3.5f).coerceIn(0f, 1f))
             }
             point(0, 0); point(0, 1); point(1, 1); point(1, 0)
         }
@@ -389,6 +417,7 @@ object SceneMood {
         val radius = tone.shells.last() - 1
         val cold = tone.sky
         val hot = tone.hot
+        val open = open()
         val fine = if (tone.stars) 2 else 1
         val around = SKY_AROUND * fine
         val rows = SKY_ROWS * fine
@@ -397,7 +426,8 @@ object SceneMood {
             val yaw = 2 * PI.toFloat() * i / around
             val high = 1 - j / (rows / 2f)
             val grain = Math.floorMod(i * 73428767 xor j * 912931, 1000) / 1000f
-            val shown = tone.paint(yaw, high, grain, time)
+            // Тучи тают рваным краем
+            val shown = tone.paint(yaw, high, grain, time) * if (open == 0f) 1f else ((1.2f - open * 1.5f - high + 0.12f * grain) * 6).coerceIn(0f, 1f)
             val warm = shown * shown
             if (shown < 0.02f) continue
             fun point(a: Int, b: Int) {
@@ -472,6 +502,47 @@ object SceneMood {
             }
             point(k, 0.0); point(k, 1.0); point(k + 1, 1.0); point(k + 1, 0.0)
         }
+    }
+
+    /** Тёплый луч с неба: несколько мягких полос сходятся вверху и пятно на земле. */
+    private fun sunbeam(camera: Vec3, age: Float) {
+        val alpha = (SolidEffects.smooth(10.0, 30.0, age.toDouble()) * (1 - SolidEffects.smooth(DAWN - 34.0, DAWN.toDouble(), age.toDouble()))).toFloat()
+        if (alpha <= 0f) return
+        RenderSystem.enableBlend()
+        RenderSystem.depthMask(false)
+        RenderSystem.disableCull()
+        RenderSystem.enableDepthTest()
+        RenderSystem.setShader(GameRenderer::getPositionColorShader)
+        RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
+        val foot = spot.add(0.0, 0.1, 0.0).subtract(camera)
+        draw { buffer ->
+            for (i in 0 until 7) {
+                val angle = i * 2.4
+                val away = 0.45 * i * 0.6
+                val a = foot.add(sin(angle) * away * 1.3, 0.0, cos(angle) * away * 1.3)
+                val b = foot.add(sin(angle) * away * 0.6 + 7, 30.0, cos(angle) * away * 0.6 + 3)
+                val wide = b.subtract(a).cross(a).normalize().scale(0.7 + i % 3 * 0.35)
+                val soft = alpha * (0.085f + 0.03f * sin(age * 0.07f + i * 1.9f))
+                for (edge in intArrayOf(-1, 1)) {
+                    vertex(buffer, a, 1f, 0.9f, 0.62f, soft)
+                    vertex(buffer, a.add(wide.scale(edge * 1.5)), 1f, 0.8f, 0.45f, 0f)
+                    vertex(buffer, b.add(wide.scale(edge.toDouble())), 1f, 0.8f, 0.45f, 0f)
+                    vertex(buffer, b, 1f, 0.94f, 0.75f, soft)
+                }
+            }
+            val around = 28
+            for (i in 0 until around) {
+                fun rim(k: Int) = foot.add(sin(2 * PI * k / around) * 3.2, 0.0, cos(2 * PI * k / around) * 3.2)
+                vertex(buffer, foot, 1f, 0.9f, 0.62f, 0.35f * alpha)
+                vertex(buffer, rim(i), 1f, 0.8f, 0.45f, 0f)
+                vertex(buffer, rim(i + 1), 1f, 0.8f, 0.45f, 0f)
+                vertex(buffer, foot, 1f, 0.9f, 0.62f, 0.5f * alpha)
+            }
+        }
+        RenderSystem.defaultBlendFunc()
+        RenderSystem.enableCull()
+        RenderSystem.depthMask(true)
+        RenderSystem.disableBlend()
     }
 
     private fun vertex(buffer: BufferBuilder, at: Vec3, red: Float, green: Float, blue: Float, alpha: Float) {

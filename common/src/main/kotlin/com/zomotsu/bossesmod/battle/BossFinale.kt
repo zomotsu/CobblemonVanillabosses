@@ -9,6 +9,7 @@ import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.boss.wither.WitherBoss
 import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.phys.Vec3
 import java.util.UUID
@@ -27,7 +28,21 @@ object BossFinale {
     /** Сердце лопается, босс рассыпается и умирает по-настоящему. */
     const val END = 92
 
+    /** Когда гаснут головы Иссушителя: правая, левая, средняя. */
+    val HEADS = intArrayOf(16, 31, 48)
+    const val WITHER_END = 94
+
     private const val FAR = 48.0
+
+    /** Последнее движение этого босса; null — он умирает сразу. */
+    fun pose(boss: Entity): BossPose? = when (boss) {
+        is Warden -> BossPose.PERISH
+        is WitherBoss -> BossPose.EXTINGUISH
+        else -> null
+    }
+
+    /** На каком тике финала босс умирает. */
+    fun end(boss: Entity): Int = if (boss is WitherBoss) WITHER_END else END
 
     private class Finale(val player: ServerPlayer, val boss: LivingEntity) {
         var ticks = 0
@@ -39,7 +54,7 @@ object BossFinale {
 
     /** false — у этого босса финала нет, он умирает сразу. */
     fun begin(player: ServerPlayer, boss: LivingEntity): Boolean {
-        if (boss !is Warden || !BossesConfig.BATTLE_ANIMATIONS.get() || !boss.isAlive || lost(player, boss)) return false
+        if (pose(boss) == null || !BossesConfig.BATTLE_ANIMATIONS.get() || !boss.isAlive || lost(player, boss)) return false
         finales[boss.uuid] = Finale(player, boss)
         BossAttacks.perish(player, boss)
         GroundScene.hush(boss)
@@ -50,7 +65,18 @@ object BossFinale {
     private fun lost(player: ServerPlayer, boss: LivingEntity) =
         !player.isAlive || player.hasDisconnected() || player.level() !== boss.level() || player.distanceToSqr(boss) > FAR * FAR
 
+    /** Пока оседает пыль, покемон тоже не заслоняет место гибели. */
+    private class Farewell(val player: ServerPlayer, val stage: Vec3) {
+        var ticks = 0
+    }
+
+    private val farewells = ArrayList<Farewell>()
+
     fun tick() {
+        farewells.removeIf {
+            if (it.player.isAlive && !it.player.hasDisconnected() && ++it.ticks % 10 == 1 && it.player.position().distanceTo(it.stage) < FAR) clearStage(it.player, it.stage)
+            it.ticks == 0 || it.ticks >= 60 || it.player.hasDisconnected() || !it.player.isAlive
+        }
         if (finales.isEmpty()) return
         for (finale in finales.values.toList()) {
             val boss = finale.boss
@@ -59,15 +85,17 @@ object BossFinale {
                 continue
             }
             finale.ticks++
-            if (finale.ticks >= END || lost(finale.player, boss)) finish(finale) else play(finale.player, boss, finale.ticks)
+            if (finale.ticks >= end(boss) || lost(finale.player, boss)) finish(finale) else play(finale.player, boss, finale.ticks)
         }
     }
 
     private fun finish(finale: Finale) {
         finales.remove(finale.boss.uuid) ?: return
+        farewells.add(Farewell(finale.player, finale.boss.position()))
         GroundScene.collapse(finale.boss)
         sound(finale.boss, SoundEvents.BEACON_DEACTIVATE, 2f, 0.6f)
-        sound(finale.boss, SoundEvents.AMETHYST_BLOCK_BREAK, 2f, 0.6f)
+        if (finale.boss is WitherBoss) sound(finale.boss, SoundEvents.GENERIC_EXPLODE.value(), 3f, 0.7f)
+        else sound(finale.boss, SoundEvents.AMETHYST_BLOCK_BREAK, 2f, 0.6f)
         sound(finale.boss, SoundEvents.SOUL_ESCAPE.value(), 3f, 0.7f)
         BossBattleManager.finishVictory(finale.player, finale.boss)
         // Тело уже рассыпалось: ванильное падение набок и белый дым не нужны, добыча и опыт к этому мигу выпали
@@ -75,8 +103,8 @@ object BossFinale {
     }
 
     /** Покемон после боя бродит где хочет и заслонил бы босса: он возвращается к игроку, сбоку от него. */
-    private fun clearStage(player: ServerPlayer, boss: LivingEntity) {
-        val way = boss.position().subtract(player.position()).multiply(1.0, 0.0, 1.0)
+    private fun clearStage(player: ServerPlayer, stage: Vec3) {
+        val way = stage.subtract(player.position()).multiply(1.0, 0.0, 1.0)
         if (way.length() < 0.5) return
         val side = way.normalize().let { Vec3(it.z, 0.0, -it.x) }
         for (pokemon in player.party().mapNotNull { it.entity }) {
@@ -87,6 +115,8 @@ object BossFinale {
     }
 
     private fun play(player: ServerPlayer, boss: LivingEntity, t: Int) {
+        if (t % 10 == 1) clearStage(player, boss.position())
+        if (boss is WitherBoss) return extinguish(boss, t)
         val at = boss.position()
         when (t) {
             1 -> sound(boss, SoundEvents.WARDEN_HURT, 2f, 0.6f)
@@ -101,11 +131,29 @@ object BossFinale {
                 GroundScene.strike(boss, at, true)
             }
         }
-        if (t % 10 == 1) clearStage(player, boss)
         if (t in BEATS || t in LOOSE_BEATS) {
             sound(boss, SoundEvents.WARDEN_HEARTBEAT, 2f, 0.8f + t * 0.005f)
             GroundScene.flinch(boss)
         }
+    }
+
+    /** Вместе с каждой головой гаснет треть огней арены. */
+    private fun extinguish(boss: WitherBoss, t: Int) {
+        if (t == 1) sound(boss, SoundEvents.WITHER_HURT, 2f, 0.6f)
+        val head = HEADS.indexOf(t)
+        if (head >= 0) {
+            sound(boss, SoundEvents.WITHER_HURT, 1.6f, 0.75f - head * 0.12f)
+            sound(boss, SoundEvents.FIRE_EXTINGUISH, 1.6f, 0.6f)
+            sound(boss, SoundEvents.SOUL_ESCAPE.value(), 3f, 0.8f)
+            GroundScene.douse(boss, head)
+            GroundScene.flinch(boss)
+        }
+        if (t == BossPose.EXTINGUISH.hitTick) {
+            sound(boss, SoundEvents.WITHER_SPAWN, 0.9f, 1.4f)
+            sound(boss, SoundEvents.BEACON_ACTIVATE, 2f, 1.3f)
+            GroundScene.strike(boss, boss.position(), true)
+        }
+        if (t > BossPose.EXTINGUISH.hitTick && t % 6 == 0) sound(boss, SoundEvents.DEEPSLATE_BREAK, 1.6f, 0.4f + (t - BossPose.EXTINGUISH.hitTick) * 0.03f)
     }
 
     private fun sound(boss: LivingEntity, sound: SoundEvent, volume: Float, pitch: Float) {

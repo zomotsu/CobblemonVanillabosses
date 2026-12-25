@@ -31,6 +31,9 @@ object BossAnimations {
     private val playing = HashMap<Int, Playing>()
 
     @JvmStatic
+    fun isPerishing(entity: Entity): Boolean = perish(entity) != null
+
+    @JvmStatic
     fun isBoss(entity: Entity): Boolean =
         entity is WitherBoss || entity is Warden || entity is EnderDragon || entity is ElderGuardian
 
@@ -39,7 +42,7 @@ object BossAnimations {
         val pose = payload.pose() ?: return
         // Вздрогнуть посреди своей атаки нельзя: рывок оборвался бы на полпути
         val current = playing[payload.boss]
-        if (pose == BossPose.PERISH) {
+        if (pose == BossFinale.pose(boss)) {
             (boss as? Warden)?.sonicBoomAnimationState?.stop()
             MoveEffects.onPerish(boss)
         }
@@ -63,7 +66,7 @@ object BossAnimations {
     }
 
     /** Сколько тиков босс уже умирает; null — он жив. */
-    fun perish(entity: Entity, partialTick: Float = 0f): Double? = current(entity, partialTick)?.takeIf { it.first == BossPose.PERISH }?.second
+    fun perish(entity: Entity, partialTick: Float = 0f): Double? = current(entity, partialTick)?.takeIf { it.first == BossPose.PERISH || it.first == BossPose.EXTINGUISH }?.second
 
     /** Сдвиг вперёд и вверх в блоках, наклон к цели и крен в градусах, растяжение по высоте. */
     private class Motion {
@@ -88,7 +91,7 @@ object BossAnimations {
         var forward = Vec3.directionFromRotation(0f, entity.yBodyRot)
         if (current != null) {
             val t = time - current.start
-            if (t < 0 || t >= current.pose.length || !entity.isAlive && current.pose != BossPose.PERISH) {
+            if (t < 0 || t >= current.pose.length || !entity.isAlive && current.pose != BossFinale.pose(entity)) {
                 playing.remove(entity.id)
                 if (current.pose == BossPose.SONIC && entity is Warden) entity.sonicBoomAnimationState.stop()
             } else {
@@ -352,6 +355,27 @@ object BossAnimations {
                 motion.up += 0.9 * smooth(hit, last - 4, t)
                 motion.roll += torn * (0.8 + 1.6 * smooth(hit, last, t)) * sin(t * 3.4)
                 motion.size *= 1 + 0.12 * kick(t - hit, 5.0) + 0.07 * smooth(last - 8, last, t)
+                if (t >= last) motion.size = 0.001
+            }
+            // Головы и хвост двигает WitherPoses. С каждой погасшей головой Иссушитель оседает, потом свет поднимает его
+            BossPose.EXTINGUISH -> {
+                val last = BossFinale.WITHER_END.toDouble()
+                val rise = smooth(hit, last - 6, t)
+                var sag = 0.0
+                for ((i, head) in BossFinale.HEADS.withIndex()) {
+                    val push = kick(t - head, 5.0)
+                    val strain = smooth(head - 9.0, head - 1.0, t) * (1 - smooth(head - 1.0, head + 1.0, t))
+                    sag += smooth(head.toDouble(), head + 7.0, t) / 3
+                    motion.roll += (if (i == 0) 13 else if (i == 1) -13 else 0) * push + strain * 2.2 * sin(t * 3.0)
+                    motion.pitch += (if (i == 2) 16 else 6) * push - 7 * strain
+                    motion.up += 0.25 * strain
+                }
+                // Покой между ходами держал его чуть выше
+                motion.up += 0.25 * (1 - smooth(0.0, 8.0, t)) - 0.45 * sag * (1 - rise) + 1.7 * rise
+                motion.forward -= 0.9 * smooth(0.0, 4.0, t) * (1 - 0.6 * smooth(8.0, 40.0, t))
+                motion.pitch += -10 * kick(t - 1, 4.0) + 20 * sag * (1 - smooth(hit - 2, hit + 6, t)) - 10 * rise
+                motion.roll += smooth(hit, last, t) * 2.6 * sin(t * 3.4)
+                motion.size *= 1 + 0.1 * kick(t - hit, 5.0) + 0.14 * smooth(last - 12, last, t)
                 if (t >= last) motion.size = 0.001
             }
             BossPose.HURT -> {

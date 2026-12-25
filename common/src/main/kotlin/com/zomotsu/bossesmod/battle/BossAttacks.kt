@@ -214,7 +214,7 @@ object BossAttacks {
     /** Босс побеждён: начинается его последнее движение. */
     fun perish(player: ServerPlayer, boss: LivingEntity) {
         face(boss, player)
-        sendPose(boss, player, BossPose.PERISH)
+        sendPose(boss, player, BossFinale.pose(boss) ?: return)
     }
 
     /** Рёв Вардена — это ванильная поза; её надо снять, иначе он останется с ней после боя. */

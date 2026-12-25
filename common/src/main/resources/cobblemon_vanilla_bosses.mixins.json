@@ -30,7 +30,8 @@
     "client.CameraShakeMixin",
     "client.DragonModelMixin",
     "client.RaidBossPokemonRendererMixin",
-    "client.WardenRendererMixin"
+    "client.WardenRendererMixin",
+    "client.WitherRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -66,6 +66,8 @@ object GroundScene {
         /** Трещина в плите: на каком тике раскалилась. */
         var cracked = -1000
         var painted: Block? = null
+        /** Уже ушла в землю. Повторный приказ уйти проиграл бы это движение заново. */
+        var sunk = false
         fun folded(): Vec3 = Vec3(scale.x, 0.001, scale.z)
         fun buried(): Vec3 = Vec3(offset.x, 0.0, offset.z)
     }
@@ -121,6 +123,7 @@ object GroundScene {
         /** Когда какой части уйти, если арена рушится. */
         val leaving = ArrayList<Pair<Int, Part>>()
         var gone = -1
+        val doused = HashSet<Part>()
     }
 
     private val scenes = LinkedHashMap<UUID, Scene>()
@@ -193,7 +196,7 @@ object GroundScene {
             if (scene.endingFor < 0 && !BossBattleManager.isBattleActive(bossId) && scene.ticks > (scene.lair?.gone ?: -1)) {
                 scene.endingFor = 0
                 scene.parts.forEach { part ->
-                    part.entity?.let { SceneParts.morph(it, part.buried(), part.folded(), part.yaw, GROW_TICKS) }
+                    if (!part.sunk) part.entity?.let { SceneParts.morph(it, part.buried(), part.folded(), part.yaw, GROW_TICKS) }
                 }
             }
             if (scene.endingFor >= 0) {
@@ -212,12 +215,12 @@ object GroundScene {
             scene.pulses.starts.removeIf { (scene.ticks - it) * WAVE_SPEED > RADIUS * 2.5 }
             if (scene.ticks % 2 == 0) for (part in scene.parts) if (scene.ticks > part.delay + 2) paint(scene, part)
             for (part in scene.parts) {
-                if (part.hop >= 0) hop(scene, part)
+                if (part.hop >= 0 && !part.sunk) hop(scene, part)
                 if (scene.ticks == part.delay) {
                     part.entity = SceneParts.spawn(scene.level, part.foot, part.state, part.buried(), part.folded(), part.yaw, glow = part.glow)
                 } else if (scene.ticks == part.delay + 2) {
                     part.entity?.let { SceneParts.morph(it, part.offset, part.scale, part.yaw, GROW_TICKS) }
-                } else if (part.drift && scene.ticks > part.delay + GROW_TICKS && (scene.ticks - part.delay) % DRIFT_TICKS == 0) {
+                } else if (part.drift && scene.ticks > part.delay + GROW_TICKS && (scene.ticks - part.delay) % DRIFT_TICKS == 0 && !part.sunk) {
                     val turn = (scene.ticks - part.delay) / DRIFT_TICKS
                     val bob = if (turn % 2 == 0) 0.45 else -0.45
                     part.entity?.let { SceneParts.morph(it, part.offset.add(0.0, bob, 0.0), part.scale, part.yaw + turn * 50f, DRIFT_TICKS) }
@@ -276,7 +279,7 @@ object GroundScene {
                 part.state = lair.scars[part.foot.x.toInt() + part.foot.z.toInt() and 1].defaultBlockState()
             }
         }
-        for (flame in lair.flames) if (now > flame.delay + GROW_TICKS + 3 && flame.scale.y > 0.5) {
+        for (flame in lair.flames) if (flame !in lair.doused && now > flame.delay + GROW_TICKS + 3 && flame.scale.y > 0.5) {
             flame.hop = now + 1 + (flame.foot.add(flame.offset).subtract(from).horizontalDistance() * 0.3).toInt()
             flame.rise = flame.scale.y * 1.6
         }
@@ -360,6 +363,20 @@ object GroundScene {
         scenes[boss.uuid]?.lair?.hushed = true
     }
 
+    /** Гаснет треть огней: языки пламени оседают. */
+    fun douse(boss: LivingEntity, third: Int) {
+        val scene = scenes[boss.uuid] ?: return
+        val lair = scene.lair ?: return
+        if (scene.endingFor >= 0) return
+        val out = lair.flames.filterIndexed { i, _ -> i % 3 == third % 3 }
+        for ((i, flame) in out.withIndex()) {
+            flame.hop = -1
+            lair.leaving.add(scene.ticks + 1 + i to flame)
+        }
+        lair.doused.addAll(out)
+        // Индексы остальных не должны сдвинуться: список чистит [collapse]
+    }
+
     /** Босс рассыпался: свет в портале схлопывается к середине, по скалку бежит последняя волна и стирает его, рёбра падают. */
     fun collapse(boss: LivingEntity) {
         val scene = scenes[boss.uuid] ?: return
@@ -368,12 +385,14 @@ object GroundScene {
         val now = scene.ticks
         scene.pulses.starts.add(now)
         val from = scene.pulses.from
-        val known = HashSet<Part>()
+        val known = HashSet<Part>(lair.doused)
+        for (flame in lair.flames) if (known.add(flame)) lair.leaving.add(now + 1 to flame)
         for (part in lair.floor) {
             known.add(part)
             lair.leaving.add(now + 5 + (part.foot.subtract(from).horizontalDistance() / WAVE_SPEED).toInt() to part)
         }
         for ((i, rib) in lair.ribs.withIndex()) for ((h, part) in rib.withIndex()) {
+            if (part in lair.flames) continue
             known.add(part)
             lair.leaving.add(now + 8 + i * 3 + (rib.size - h) to part)
         }
@@ -394,8 +413,9 @@ object GroundScene {
             if (scene.ticks < tick) return@removeIf false
             val entity = part.entity ?: return@removeIf true
             if (part in gate) {
+                part.sunk = true
                 SceneParts.morph(entity, middle, Vec3(0.02, 0.02, 0.02), part.yaw, 7)
-            } else if (part.offset.y > 0.01 && lair.ribs.any { part in it }) {
+            } else if (part.offset.y > 0.01 && part !in lair.flames && lair.ribs.any { part in it }) {
                 val random = scene.level.random
                 val spot = landing(lair, part).subtract(part.foot)
                 part.offset = Vec3(spot.x + random.nextGaussian() * 0.6, 0.0, spot.z + random.nextGaussian() * 0.6)
@@ -403,7 +423,9 @@ object GroundScene {
                 SceneParts.morph(entity, part.offset, part.scale, part.yaw, lair.fall)
                 if (random.nextInt(4) == 0) lair.falling.add(scene.ticks + lair.fall to part)
             } else {
-                SceneParts.morph(entity, part.buried(), part.folded(), part.yaw, 9)
+                // Огонь оседает на месте, даже если горел на башне
+                part.sunk = true
+                SceneParts.morph(entity, if (part in lair.flames) part.offset else part.buried(), Vec3(0.01, 0.001, 0.01), part.yaw, 9)
             }
             true
         }

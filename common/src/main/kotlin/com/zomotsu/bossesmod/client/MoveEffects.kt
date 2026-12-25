@@ -107,6 +107,7 @@ object MoveEffects {
         "gem" to Look(SHARD, 1, 0xFFFFFF, 0xE6FFF4, 0xA6F0DC, 0x5CC0C4, 0x2A6C8C).heavy(0.03f),
         "soul" to Look(WISP, 8, 0xF2FFFF, 0x9CF2FF, 0x3CC4EE, 0x1C6FC4, 0x0E2A5C).heavy(-0.01f)
     )
+    private val DAWN = Look(SPARK, 1, 0xFFFFFF, 0xFFF6D8, 0xFFE6A0, 0xFFD070, 0xC89040).heavy(-0.001f)
     private val SOOT = Look(SMOKE, 8, 0x4A3A5C, 0x2E2438, 0x1C1624, 0x120E18, 0x08060C)
     private val CHAR = Look(CHIP, 1, 0xA8A29C, 0x7A7674, 0x545256, 0x343236, 0x1A191C).heavy(0.04f)
     private val SOIL = Look(CHIP, 1, 0x7A5E4A, 0x5E4636, 0x463428, 0x30231B, 0x1C140F).heavy(0.04f)
@@ -334,7 +335,7 @@ object MoveEffects {
 
     /** Босс, который умирает. */
     private class Perish(val boss: LivingEntity) {
-        val shape = PerishShape(boss)
+        val shape = if (boss is WitherBoss) WitherFinale(boss) else PerishShape(boss)
         var ticks = 0
     }
 
@@ -351,7 +352,7 @@ object MoveEffects {
     }
 
     fun onPerish(boss: LivingEntity) {
-        if (boss !is Warden || perishing.any { it.boss === boss }) return
+        if (BossFinale.pose(boss) == null || perishing.any { it.boss === boss }) return
         val perish = Perish(boss)
         perishing.add(perish)
         SolidEffects.add(perish.shape)
@@ -379,8 +380,8 @@ object MoveEffects {
         CameraShake.tick()
         perishing.removeIf { perish ->
             perish.ticks++
-            play(perish)
-            perish.ticks > BossFinale.END + 46
+            if (perish.shape is PerishShape) play(perish, perish.shape) else extinguish(perish)
+            perish.ticks > BossFinale.end(perish.boss) + 46
         }
         moves.removeIf { move ->
             move.ticks++
@@ -428,7 +429,7 @@ object MoveEffects {
         add(Bit(life, Layer.COVER, look, SMOKE, 8, at, speed, size * 0.5f, size, 0.55f, 1f, -0.004f, 0.88f, alpha, roll(), (random.nextFloat() - 0.5f) * 0.05f))
 
     /** Глыбы, сердце и столбы рисует [PerishShape]; здесь вспышки, утекающий свет и души, которые Варден отпускает. */
-    private fun play(perish: Perish) {
+    private fun play(perish: Perish, shape: PerishShape) {
         val t = perish.ticks
         val boss = perish.boss
         val look = LOOKS.getValue("sculk")
@@ -436,7 +437,7 @@ object MoveEffects {
         val floor = Vec3(boss.x, boss.y + 0.15, boss.z)
         val up = Vec3(0.0, 1.0, 0.0)
         val chest = if (t < BossFinale.END) BossBones.chest(boss).at else floor.add(0.0, 1.6, 0.0)
-        val heart = perish.shape.heart(t.toDouble())
+        val heart = shape.heart(t.toDouble())
         when (t) {
             BossFinale.KNEEL -> {
                 CameraShake.kick(floor, 2f)
@@ -483,6 +484,62 @@ object MoveEffects {
             val angle = t * 0.45 + it * 2.1 + random.nextDouble() * 0.5
             val away = 0.6 + random.nextDouble() * 2.4
             bit(look, floor.add(sin(angle) * away, random.nextDouble() * 1.2, cos(angle) * away), Vec3(cos(angle) * 0.07, 0.16 + random.nextDouble() * 0.12, -sin(angle) * 0.07), 0.34f, 34, 0.985f)
+        }
+    }
+
+    /** Души, осколки и черепа рисует [WitherFinale]; здесь вспышки, дым погасших голов и пылинки в луче света. */
+    private fun extinguish(perish: Perish) {
+        val t = perish.ticks
+        val boss = perish.boss
+        val look = LOOKS.getValue("dark")
+        val soul = LOOKS.getValue("soul")
+        val hit = BossPose.EXTINGUISH.hitTick
+        val last = BossFinale.WITHER_END
+        val floor = Vec3(boss.x, boss.y + 0.15, boss.z)
+        val up = Vec3(0.0, 1.0, 0.0)
+        val chest = if (t < last) BossBones.chest(boss).at else floor.add(0.0, 2.2, 0.0)
+        if (t < last) {
+            val heads = BossBones.heads(boss).let { listOf(it[1], it[2], it[0]) }
+            for ((i, dies) in BossFinale.HEADS.withIndex()) {
+                val spot = heads[i]
+                // Перед тем как погаснуть, пасть разгорается
+                if (t in dies - 9 until dies) glow(soul, spot.at.add(spot.way.scale(0.3)), 0.4f + (t - dies + 9) * 0.12f, 3, 0.3f, 0.6f)
+                if (t == dies) {
+                    CameraShake.kick(spot.at, if (i == 2) 2.6f else 1.7f)
+                    flash(soul, spot.at.add(spot.way.scale(0.4)), if (i == 2) 2.6f else 1.9f)
+                    add(Ring(13, soul, { spot.at }, spot.way, 0.25f, 2.6f, 0.4f, 0.9f))
+                    add(Ring(14, soul, { floor }, up, 0.6f, 5f + i, 0.6f, 0.7f))
+                    repeat(count(22)) { bit(soul, spot.at, direction().scale(0.12 + random.nextDouble() * 0.2).add(0.0, 0.08, 0.0), 0.3f, 22, 0.94f) }
+                }
+                if (t in dies..hit && t % 3 == 0) smoke(SOOT, spot.at.add(direction().scale(0.25)), Vec3(0.0, 0.06, 0.0), 0.8f, 22, 0.45f)
+            }
+        }
+        if (t == hit) {
+            CameraShake.kick(chest, 3.6f)
+            flash(look, chest, 3.4f)
+            for (i in 0..1) add(Ring(14 + i * 5, look, { chest }, if (i == 0) up else direction(), 0.3f, 4f + i, 0.5f, 0.9f))
+        }
+        if (t in hit until last) {
+            glow(look, chest, 1.4f + (t - hit) * 0.06f, 3, 0.25f, 0.55f)
+            repeat(count(3)) {
+                val from = chest.add(direction().scale(3.0 + random.nextDouble() * 1.5))
+                bit(look, from, chest.subtract(from).scale(0.085), 0.26f, 13, 0.99f)
+            }
+            if (t % 7 == 0) CameraShake.kick(chest, 0.7f + (t - hit) * 0.05f)
+        }
+        if (t == last) {
+            SceneMood.part(boss.position())
+            CameraShake.kick(chest, 6f)
+            flash(look, chest, 6f)
+            flash(soul, chest, 4f)
+            add(Ring(20, look, { chest }, Minecraft.getInstance().gameRenderer.mainCamera.position.subtract(chest), 0.4f, 7f, 0.9f, 1f))
+            add(Ring(30, soul, { floor }, up, 0.6f, 16f, 1.5f, 1f, 0.02f))
+            repeat(count(56)) { bit(if (it % 3 == 0) soul else look, chest, direction().scale(0.15 + random.nextDouble() * 0.5), 0.32f + random.nextFloat() * 0.2f, 24 + random.nextInt(14), 0.92f) }
+            repeat(count(26)) { smoke(SOOT, chest.add(direction().scale(1.2)), direction().scale(0.16), 2.2f, 34, 0.6f) }
+        }
+        // Пылинки плывут в луче света
+        if (t in last + 14..last + 46) repeat(count(2)) {
+            bit(DAWN, floor.add(random.nextGaussian() * 1.1, 0.3 + random.nextDouble() * 4, random.nextGaussian() * 1.1), Vec3(random.nextGaussian() * 0.01, 0.02 + random.nextDouble() * 0.02, random.nextGaussian() * 0.01), 0.13f, 30, 0.99f)
         }
     }
 

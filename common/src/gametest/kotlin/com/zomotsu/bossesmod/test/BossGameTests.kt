@@ -559,22 +559,26 @@ object BossGameTests {
     }
 
     /**
-     * A defeated Warden dies only after its finale: until then nothing can hurt it and no new battle starts, and in the end
-     * it leaves its loot, once. With [leave] the player logs out in the middle, which must not cost them the victory.
+     * A defeated Warden or Wither dies only after its finale: until then nothing can hurt it and no new battle starts, and in the end
+     * it leaves its loot, once, and the blocks around stay whole. With [leave] the player logs out in the middle, which must not cost them the victory.
      */
     fun finaleKillsBoss(helper: GameTestHelper, type: EntityType<out Mob>, leave: Boolean) {
         lateinit var boss: Mob
         lateinit var player: ServerPlayer
         var won = -1L
+        val item = if (type == EntityType.WITHER) net.minecraft.world.item.Items.NETHER_STAR else net.minecraft.world.item.Items.SCULK_CATALYST
+        lateinit var wall: BlockPos
         fun loot() = helper.level.getEntitiesOfClass(
             net.minecraft.world.entity.item.ItemEntity::class.java, boss.boundingBox.inflate(6.0)
-        ) { it.item.`is`(net.minecraft.world.item.Items.SCULK_CATALYST) }.sumOf { it.item.count }
+        ) { it.item.`is`(item) }.sumOf { it.item.count }
         helper.runAtTickTime(1) {
             boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
             player = startBattle(helper, boss)
         }
         afterBattle(helper, { boss }, ">forcewin p1") {
             won = helper.tick
+            wall = boss.blockPosition().offset(2, 0, 0)
+            helper.level.setBlockAndUpdate(wall, net.minecraft.world.level.block.Blocks.OAK_PLANKS.defaultBlockState())
             helper.assertTrue(boss.isAlive && boss.isNoAi, "${name(boss)}: no finale, alive ${boss.isAlive}")
             helper.assertTrue(BossBattleManager.isBattleActive(boss), "${name(boss)}: not protected in its finale")
             boss.hurt(boss.damageSources().playerAttack(player), 1000f)
@@ -593,7 +597,10 @@ object BossGameTests {
             if (passed == 130L) {
                 helper.assertTrue(boss.isDeadOrDying, "${name(boss)}: still alive, health ${boss.health}")
                 helper.assertFalse(BossBattleManager.isBattleActive(boss), "${name(boss)}: the finale goes on")
-                helper.assertTrue(loot() == 1, "${name(boss)}: ${loot()} catalysts instead of one")
+                helper.assertTrue(loot() == 1, "${name(boss)}: ${loot()} of $item instead of one")
+                val whole = helper.level.getBlockState(wall).`is`(net.minecraft.world.level.block.Blocks.OAK_PLANKS)
+                helper.level.removeBlock(wall, false)
+                helper.assertTrue(whole, "${name(boss)}: the finale broke a block")
                 cleanUp(boss, player)
                 helper.succeed()
             }

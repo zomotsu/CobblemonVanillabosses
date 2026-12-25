@@ -284,8 +284,7 @@ class SkullShape(boss: LivingEntity, val target: Entity, private val hit: Int, p
         stack.mulPose(Axis.ZP.rotation((0.1 * shake * sin(t * 1.2)).toFloat()))
         stack.scale(-size, -size, size)
         stack.translate(0f, 0.25f, 0f)
-        val model = MODEL ?: SkullModel(Minecraft.getInstance().entityModels.bakeLayer(ModelLayers.WITHER_SKULL)).also { MODEL = it }
-        model.renderToBuffer(stack, buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, TINT)
+        render(buffers, stack, LightTexture.FULL_BRIGHT, TINT)
         stack.popPose()
     }
 
@@ -296,6 +295,12 @@ class SkullShape(boss: LivingEntity, val target: Entity, private val hit: Int, p
         /** Лиловая тень поверх чёрной кости. */
         private const val TINT = 0xFFC79CFF.toInt()
         private var MODEL: SkullModel? = null
+
+        /** Сам череп, стоит на начале координат. */
+        internal fun render(buffers: MultiBufferSource, stack: PoseStack, light: Int, tint: Int) {
+            val model = MODEL ?: SkullModel(Minecraft.getInstance().entityModels.bakeLayer(ModelLayers.WITHER_SKULL)).also { MODEL = it }
+            model.renderToBuffer(stack, buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), light, OverlayTexture.NO_OVERLAY, tint)
+        }
     }
 }
 

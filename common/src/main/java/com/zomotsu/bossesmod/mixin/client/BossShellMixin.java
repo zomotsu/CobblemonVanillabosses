@@ -20,6 +20,19 @@ public abstract class BossShellMixin {
     @Shadow
     protected abstract EntityModel<?> model();
 
+    /** Умирающий Иссушитель теряет броню. */
+    @Inject(
+        method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/Entity;FFFFFF)V", at = @At("HEAD"), cancellable = true
+    )
+    private void bossesmod$dropShell(
+        PoseStack poseStack, MultiBufferSource buffer, int light, Entity entity, float limbSwing, float limbSwingAmount,
+        float partialTick, float age, float yaw, float pitch, CallbackInfo ci
+    ) {
+        if (BossAnimations.isBoss(entity) && BossAnimations.isPerishing(entity)) {
+            ci.cancel();
+        }
+    }
+
     @Inject(
         method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/Entity;FFFFFF)V",
         at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Lnet/minecraft/world/entity/Entity;FFFFF)V", shift = At.Shift.AFTER)

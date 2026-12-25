@@ -1,10 +1,12 @@
 package com.zomotsu.bossesmod.client
 
+import com.zomotsu.bossesmod.battle.BossFinale
 import com.zomotsu.bossesmod.battle.BossPose
 import com.zomotsu.bossesmod.battle.MoveStyle
 import com.zomotsu.bossesmod.client.SolidEffects.smooth
 import net.minecraft.client.model.geom.ModelPart
 import net.minecraft.util.Mth
+import kotlin.math.exp
 import kotlin.math.sin
 
 /** Движения костей Иссушителя: три головы, плечи, рёбра и хвост позвоночника. Наклон всего тела — в BossAnimations. */
@@ -101,6 +103,25 @@ object WitherPoses {
                 head(middle, 0, rise + rule, -44 * rise + 12 * rule, up = 2 * rise + rule)
                 for ((part, hand) in sides) head(part, hand, rise + rule, -38 * rise + 8 * rule, 24 * rise - 26 * rule, up = 1.5 * rise + 2 * rule, tilt = -14 * rise + 12 * rule)
                 tail.xRot += rad(20 * rise - 14 * rule)
+            }
+            // Головы задираются и по одной падают без сил; потом свет изнутри запрокидывает все три
+            BossPose.EXTINGUISH -> {
+                val arch = smooth(hit - 2, hit + 5, t)
+                var sag = 0.0
+                for ((i, part) in listOf(sides[0].first, sides[1].first, middle).withIndex()) {
+                    val last = BossFinale.HEADS[i].toDouble()
+                    val hand = if (i == 2) 0 else sides[i].second
+                    val strain = smooth(last - 9, last - 2, t) * (1 - smooth(last - 1, last + 2, t))
+                    val drop = smooth(last - 1, last + 5, t)
+                    val dead = drop * (1 - arch)
+                    sag += drop / 3
+                    // Упала и качнулась
+                    val swing = 9 * exp(-(t - last - 5).coerceAtLeast(0.0) / 5) * sin((t - last) * 0.8) * dead
+                    head(part, hand, strain + drop, -34 * strain + 52 * dead + swing - 38 * arch + 3 * arch * sin(t * 2.9 + i),
+                        12 * dead - 26 * arch, dead, -2.5 * dead + 1.5 * arch, 20 * dead - 14 * arch)
+                }
+                tail.xRot += rad(-16 * sag * (1 - arch) + 34 * arch + 4 * arch * sin(t * 2.2))
+                ribs.xRot += rad(-6 * sag * (1 - arch) + 8 * arch)
             }
             else -> Unit
         }
