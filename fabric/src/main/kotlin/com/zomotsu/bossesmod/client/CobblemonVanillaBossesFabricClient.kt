@@ -29,6 +29,10 @@ class CobblemonVanillaBossesFabricClient : ClientModInitializer {
             BubbleScene.tick()
             MoveEffects.tick()
         }
+        // Крупная геометрия — вместе с сущностями: так её видят шейдеры
+        WorldRenderEvents.AFTER_ENTITIES.register { context ->
+            SolidEffects.render(context.camera().position, context.tickCounter().getGameTimeDeltaPartialTick(false))
+        }
         // После облаков: иначе они рисуются поверх пузыря и эффектов
         WorldRenderEvents.LAST.register { context ->
             BubbleScene.render(context.camera().position, context.tickCounter().getGameTimeDeltaPartialTick(false))

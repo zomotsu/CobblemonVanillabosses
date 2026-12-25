@@ -2,6 +2,7 @@ package com.zomotsu.bossesmod.mixin.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.zomotsu.bossesmod.client.BossAnimations;
+import com.zomotsu.bossesmod.client.BossBones;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.world.entity.Entity;
@@ -26,6 +27,7 @@ public abstract class BossAnimationMixin {
     ) {
         if (BossAnimations.isBoss(entity)) {
             poseStack.pushPose();
+            BossBones.begin(poseStack);
             BossAnimations.apply(entity, partialTick, poseStack);
         }
     }

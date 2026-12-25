@@ -51,6 +51,12 @@ object BossAttacks {
         "powergem" to MoveStyle.SHARDS
     )
 
+    /** Варден бьёт по-своему: из груди, кулаками и скалком. */
+    private val WARDEN = mapOf(
+        MoveStyle.RINGS to MoveStyle.SONIC, MoveStyle.QUAKE to MoveStyle.FISSURE,
+        MoveStyle.JAWS to MoveStyle.RIBS, MoveStyle.AURA to MoveStyle.HEART
+    )
+
     /** Чем бьёт атака, видно и игроку без этого мода на клиенте: ему сервер шлёт обычные частицы. */
     private val PARTICLES = mapOf(
         "ghost" to ParticleTypes.WITCH, "dark" to ParticleTypes.SMOKE, "poison" to ParticleTypes.ITEM_SLIME,
@@ -112,26 +118,26 @@ object BossAttacks {
             move.damageCategory == DamageCategories.STATUS -> MoveStyle.AURA
             else -> STYLES[move.name] ?: if (move.damageCategory == DamageCategories.PHYSICAL) MoveStyle.JAWS
                 else if (type == "fire") MoveStyle.BREATH else MoveStyle.BEAM
-        }
-        val look = if (boss is Warden && type in setOf("normal", "dark")) "sculk" else type
+        }.let { if (boss is Warden) WARDEN[it] ?: it else it }
+        val look = if (boss is Warden && (style in WARDEN.values || type in setOf("normal", "dark"))) "sculk" else type
         val pose = when {
             style == MoveStyle.AURA -> BossPose.AURA
             style == MoveStyle.JAWS -> BossPose.LUNGE
             style == MoveStyle.QUAKE || style == MoveStyle.SURF -> BossPose.SLAM
-            boss is Warden && style == MoveStyle.RINGS -> BossPose.LONG_SHOOT
+            style == MoveStyle.SONIC -> BossPose.SONIC
+            style == MoveStyle.FISSURE -> BossPose.POUND
+            style == MoveStyle.RIBS -> BossPose.CLAMP
+            style == MoveStyle.HEART -> BossPose.HEART
             boss is ElderGuardian && style == MoveStyle.BEAM -> BossPose.LONG_SHOOT
             else -> BossPose.SHOOT
         }
         val show = Show(player.serverLevel(), player, boss, target, style, look, pose)
         shows.add(show)
         face(boss, target)
+        // Ванильная анимация звукового удара: её увидит и игрок без этого мода
+        if (pose == BossPose.SONIC) show.level.broadcastEntityEvent(boss, 62.toByte())
         sendPose(boss, target, pose)
         send(boss, BossMovePayload(boss.id, target.id, style.ordinal, look, pose.hitTick))
-        if (boss is Warden) {
-            // Ванильные анимации Вардена: 62 — звуковой удар, 4 — удар лапами
-            if (pose == BossPose.LONG_SHOOT) show.level.broadcastEntityEvent(boss, 62.toByte())
-            if (pose == BossPose.LONG_SHOOT) sound(show, boss.position(), SoundEvents.WARDEN_SONIC_CHARGE, 3f, 1f)
-        }
         if (boss is ElderGuardian && pose == BossPose.LONG_SHOOT) {
             (boss as GuardianInvoker).`bossesmod$setBeamTarget`(target.id)
             sound(show, boss.position(), SoundEvents.GUARDIAN_ATTACK, 2f, 0.8f)
@@ -274,6 +280,37 @@ object BossAttacks {
             MoveStyle.RINGS -> if (t in hit..hit + 9 && (t - hit) % 3 == 0) {
                 sound(show, mouth, if (show.boss is Warden) SoundEvents.WARDEN_SONIC_BOOM else SoundEvents.WITHER_SHOOT, 1.6f, 0.7f)
             }
+            MoveStyle.SONIC -> {
+                // Ванильный заряд длиннее нашего, поэтому звучит быстрее
+                if (t == 1) sound(show, mouth, SoundEvents.WARDEN_SONIC_CHARGE, 3f, 1.25f)
+                if (t == 6 || t == 16) sound(show, mouth, SoundEvents.WARDEN_HEARTBEAT, 3f, 0.8f)
+                if (t == hit) sound(show, mouth, SoundEvents.WARDEN_SONIC_BOOM, 3f, 0.9f)
+                if (t == show.land) sound(show, goal(show), SoundEvents.SCULK_CATALYST_BLOOM, 3f, 0.6f)
+            }
+            MoveStyle.FISSURE -> {
+                if (t == 1) sound(show, mouth, SoundEvents.WARDEN_ANGRY, 2f, 0.8f)
+                if (t == hit) stomp(show)
+                if (t in hit..show.land && (t - hit) % 3 == 0) {
+                    val part = (t - hit) / (show.land - hit).toDouble()
+                    sound(show, show.boss.position().lerp(show.target.position(), part), SoundEvents.DEEPSLATE_BREAK, 3f, 0.5f)
+                }
+                if (t == show.land - 4) sound(show, goal(show), SoundEvents.EVOKER_FANGS_ATTACK, 2f, 0.6f)
+            }
+            MoveStyle.RIBS -> {
+                if (t == 2) sound(show, mouth, SoundEvents.WARDEN_AGITATED, 2f, 0.8f)
+                if (t in 4..16 && t % 4 == 0) sound(show, goal(show), SoundEvents.SCULK_BLOCK_SPREAD, 3f, 0.7f)
+                if (t == hit - 14) sound(show, goal(show), SoundEvents.BONE_BLOCK_BREAK, 2f, 0.5f)
+                if (t == hit) {
+                    sound(show, goal(show), SoundEvents.WARDEN_ATTACK_IMPACT, 3f, 0.8f)
+                    sound(show, goal(show), SoundEvents.EVOKER_FANGS_ATTACK, 2f, 0.7f)
+                }
+                if (t == hit + 5) sound(show, goal(show), SoundEvents.SOUL_ESCAPE.value(), 3f, 0.8f)
+            }
+            MoveStyle.HEART -> if (t == hit - 16 || t == hit - 8 || t == hit) {
+                sound(show, mouth, if (t == hit) SoundEvents.WARDEN_ROAR else SoundEvents.WARDEN_HEARTBEAT, 3f, if (t == hit) 1.3f else 0.7f)
+                // Вспыхивают усики на голове
+                show.level.broadcastEntityEvent(show.boss, 61.toByte())
+            }
             MoveStyle.QUAKE -> {
                 if (t == hit) stomp(show)
                 if (t in hit..hit + 14) quake(show, 1.5 + (t - hit) * MoveStyle.QUAKE_SPEED)
@@ -284,7 +321,7 @@ object BossAttacks {
             }
             MoveStyle.PSYCHIC -> if (t == 2) sound(show, goal(show), SoundEvents.ILLUSIONER_PREPARE_BLINDNESS, 1.6f, 0.8f)
             MoveStyle.SHARDS -> if (t == 2) sound(show, mouth, SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.6f)
-            MoveStyle.JAWS -> if (t == 5 && show.boss is Warden) show.level.broadcastEntityEvent(show.boss, 4.toByte())
+            MoveStyle.JAWS -> Unit
             MoveStyle.AURA -> if (t == hit) sound(show, mouth, SoundEvents.BEACON_POWER_SELECT, 1.5f, 0.8f)
         }
         if (t == 1 && show.style in CHARGED) sound(show, mouth, SoundEvents.RESPAWN_ANCHOR_CHARGE, 1.4f, 0.7f)
@@ -329,7 +366,7 @@ object BossAttacks {
 
     private fun impact(show: Show) {
         show.hit = true
-        if (show.style == MoveStyle.AURA) return
+        if (show.style == MoveStyle.AURA || show.style == MoveStyle.HEART) return
         val at = goal(show)
         sound(show, at, SoundEvents.GENERIC_EXPLODE.value(), 1f, 1.2f)
         if (!Platform.get().canSend(show.viewer, BossMovePayload.TYPE)) {

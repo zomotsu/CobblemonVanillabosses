@@ -24,6 +24,7 @@
     "client.PartySendBindingMixin",
     "client.BattlePortraitMixin",
     "client.BossAnimationMixin",
+    "client.BossBonesMixin",
     "client.RaidBossPokemonRendererMixin"
   ],
   "injectors": {

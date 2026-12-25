@@ -102,6 +102,8 @@ object MoveEffects {
         "sculk" to Look(WISP, 8, 0xE8FFFF, 0x7CF5EA, 0x22C2C9, 0x0E6E82, 0x062A3C).heavy(-0.006f)
     )
 
+    private val SLATE = Look(CHIP, 1, 0xA8AEB8, 0x7A7F89, 0x565A63, 0x393C43, 0x1D1E23).heavy(0.04f)
+
     // ---- То, что рисуется
 
     /** Кисть: место камеры, её оси и буфер текущего слоя. */
@@ -314,7 +316,8 @@ object MoveEffects {
         fun way(): Vec3 = target.position().subtract(boss.position()).multiply(1.0, 0.0, 1.0).normalize()
 
         fun mouth(): Vec3 =
-            if (boss is EnderDragon) boss.position().add(way().scale(7.5)).add(0.0, 1.2, 0.0)
+            if (style >= MoveStyle.SONIC) BossBones.chest(boss).at
+            else if (boss is EnderDragon) boss.position().add(way().scale(7.5)).add(0.0, 1.2, 0.0)
             else boss.position().add(0.0, boss.bbHeight * 0.7, 0.0).add(way().scale(boss.bbWidth / 2 + 0.6))
 
         fun goal(): Vec3 = target.boundingBox.center
@@ -334,6 +337,8 @@ object MoveEffects {
     fun reset() {
         moves.clear()
         effects.clear()
+        SolidEffects.reset()
+        BossBones.reset()
     }
 
     fun tick() {
@@ -342,6 +347,7 @@ object MoveEffects {
         if (minecraft.isPaused) return
         effects.removeIf { ++it.age >= it.life }
         effects.forEach { it.tick() }
+        SolidEffects.tick()
         moves.removeIf { move ->
             move.ticks++
             if (move.boss.isRemoved) return@removeIf true
@@ -449,6 +455,10 @@ object MoveEffects {
                 }
                 if (land) impact(move)
             }
+            MoveStyle.SONIC -> sonic(move)
+            MoveStyle.FISSURE -> fissure(move)
+            MoveStyle.RIBS -> ribs(move)
+            MoveStyle.HEART -> heart(move)
             MoveStyle.SURF -> surf(move)
             MoveStyle.PSYCHIC -> psychic(move)
             MoveStyle.SHARDS -> shards(move)
@@ -456,6 +466,139 @@ object MoveEffects {
             MoveStyle.AURA -> aura(move)
         }
     }
+
+    /** Души с пола уходят в воронку на груди, ленты бьют и рвутся. Саму воронку и ленты рисует [SonicShape]. */
+    private fun sonic(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) sonics[move] = SonicShape(move.boss, move.target, move.hit, move.land).also(SolidEffects::add)
+        val shape = sonics[move] ?: return
+        if (t < move.hit - 4) repeat(count(4)) {
+            val angle = random.nextDouble() * 2 * PI
+            val away = 2.0 + random.nextDouble() * 2.6
+            val from = move.boss.position().add(sin(angle) * away, 0.15, cos(angle) * away)
+            val life = 11 + random.nextInt(4)
+            val turn = (random.nextFloat() - 0.5f) * 2.4f
+            glow(look, from, 0.55f, 8, 0.45f, 0.5f)
+            add(Bit(life, Layer.LIGHT, look, look.bit, look.frames, from, Vec3.ZERO, 0.42f, 0.16f, 0.35f, 0.02f) { age ->
+                val part = (age / life).coerceIn(0f, 1f)
+                val spot = BossBones.chest(move.boss)
+                val mouth = spot.at.add(spot.way.scale(0.9 * (1 - part)))
+                val left = from.subtract(spot.at).yRot(turn * part)
+                // Сперва вверх с земли, потом внутрь
+                mouth.add(left.x * (1 - part * part), left.y * (1 - part) * (1 - part), left.z * (1 - part * part))
+            })
+        }
+        if (t < move.land) glow(look, move.mouth(), 0.5f + 0.7f * (t / move.hit.toFloat()).coerceAtMost(1f), 3, 0.55f, 0.4f)
+        if (t == move.hit) flash(look, move.mouth(), 1.1f)
+        if (t == move.hit || t == move.hit + 3 || t == move.hit + 6) travellingRing(move, 11, 0.3f, 1.5f)
+        if (t == move.land) impact(move, 0.65f)
+        // Куски летят оттуда, где лента рвётся
+        val torn = shape.torn(t.toDouble())
+        if (torn > 0.01 && torn < 0.99) for (k in 0 until 3) repeat(count(2)) {
+            bit(look, shape.strandPoint(k, torn), direction().scale(0.07), 0.26f, 14)
+        }
+    }
+
+    private val sonics = java.util.WeakHashMap<Move, SonicShape>()
+
+    /** Пыль и осколки бегут вместе с трещиной; саму её рисует [FissureShape]. */
+    private fun fissure(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) fissures[move] = FissureShape(move.boss, move.target, move.hit, move.land).also(SolidEffects::add)
+        val shape = fissures[move] ?: return
+        // Сила уходит в поднятые кулаки
+        if (t in 3 until move.hit) for (fist in BossBones.fists(move.boss)) {
+            glow(look, fist, 0.35f + 0.5f * t / move.hit, 3, 0.5f, 0.45f)
+            repeat(count(1)) { bit(look, fist.add(direction().scale(0.4)), Vec3(0.0, 0.04, 0.0), 0.2f, 9) }
+        }
+        if (t == move.hit) for (fist in BossBones.fists(move.boss)) {
+            flash(look, fist, 0.9f)
+            repeat(count(9)) { chip(fist, 0.22) }
+            repeat(count(4)) { smoke(SLATE, fist.add(direction().scale(0.4)), direction().scale(0.1), 1.2f, 22, 0.45f) }
+        }
+        if (t in move.hit..move.land - 4) {
+            val at = shape.headPoint()
+            glow(look, at.add(0.0, 0.2, 0.0), 1.0f, 7, 0.4f, 0.7f)
+            repeat(count(5)) { chip(at, 0.16) }
+            repeat(count(2)) { smoke(SLATE, at.add(direction().scale(0.3)), Vec3(0.0, 0.06, 0.0), 0.9f, 20, 0.4f) }
+            repeat(count(2)) { bit(look, at, Vec3(0.0, 0.1 + random.nextDouble() * 0.1, 0.0), 0.24f, 14) }
+        }
+        if (t == move.land) {
+            impact(move, 0.6f)
+            repeat(count(22)) { chip(move.goal(), 0.3) }
+        }
+        // Когти осыпаются
+        if (t in move.land + 11..move.land + 22) repeat(count(3)) {
+            val angle = random.nextDouble() * 2 * PI
+            chip(Vec3(move.target.x + sin(angle) * 1.2, move.target.y + random.nextDouble() * 1.4, move.target.z + cos(angle) * 1.2), 0.05)
+        }
+    }
+
+    private fun chip(at: Vec3, power: Double) =
+        bit(SLATE, at, direction().scale(power).add(0.0, power * 0.9, 0.0), 0.1f + random.nextFloat() * 0.14f, 16 + random.nextInt(8), 0.95f, random.nextFloat() * 0.5f)
+
+    /** Рёбра рисует [RibsShape]; здесь искры на поросли и души, которые Варден вырывает из цели себе в грудь. */
+    private fun ribs(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) ribs[move] = RibsShape(move.boss, move.target, move.hit).also(SolidEffects::add)
+        val shape = ribs[move] ?: return
+        if (t in 3..move.hit - 15) {
+            val at = shape.headPoint()
+            glow(look, at.add(0.0, 0.15, 0.0), 0.7f, 8, 0.45f, 0.6f)
+            repeat(count(3)) { bit(look, at.add(direction().multiply(0.5, 0.1, 0.5)), Vec3(0.0, 0.06 + random.nextDouble() * 0.05, 0.0), 0.2f, 14) }
+        }
+        if (t in move.hit - 16..move.hit - 6) repeat(count(3)) {
+            val angle = random.nextDouble() * 2 * PI
+            val away = move.target.bbWidth / 2 + 0.7
+            chip(Vec3(move.target.x + sin(angle) * away, move.target.y + 0.1, move.target.z + cos(angle) * away), 0.1)
+        }
+        if (t == move.hit) {
+            for (i in 0..1) add(Bit(8 + i, Layer.LIGHT, look, SLASH, 1, move.goal(), direction().scale(0.05), 1.1f, 1.9f, 0f, 0.7f, roll = i * 2.1f + 0.4f))
+            impact(move, 0.6f)
+        }
+        if (t in move.hit + 1..move.hit + 13) {
+            repeat(count(3)) {
+                val life = 13 + random.nextInt(5)
+                val from = direction().scale(0.5 * move.target.bbWidth)
+                val sway = direction().scale(0.7)
+                val size = 0.24f + random.nextFloat() * 0.3f
+                val soul = it == 0
+                add(Bit(life, Layer.LIGHT, look, if (soul) look.bit else GLOW, if (soul) look.frames else 1, move.goal(), Vec3.ZERO, size, size * 0.6f, 0.05f, 0.4f, alpha = 0.9f) { age ->
+                    val part = (age / life).coerceIn(0f, 1f).toDouble()
+                    move.goal().add(from).lerp(BossBones.chest(move.boss).at, part * part * (3 - 2 * part)).add(sway.scale(sin(part * PI) * (1 + 0.4 * sin(part * 9))))
+                })
+            }
+        }
+        if (t in move.hit + 12..move.hit + 22) glow(look, move.mouth(), 0.9f, 3, 0.35f, 0.5f)
+    }
+
+    /** Жилы рисует [HeartShape]; здесь удары сердца на груди. */
+    private fun heart(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) SolidEffects.add(HeartShape(move.boss, move.hit))
+        val spot = BossBones.chest(move.boss)
+        if (t < move.hit + 6) glow(look, spot.at.add(spot.way.scale(0.15)), 0.35f + 0.5f * (t / move.hit.toFloat()).coerceAtMost(1f), 3, 0.4f, 0.45f)
+        if (t in 2..move.hit) repeat(count(2)) {
+            val angle = random.nextDouble() * 2 * PI
+            bit(look, move.boss.position().add(sin(angle) * 1.9, 0.15, cos(angle) * 1.9), Vec3(-sin(angle) * 0.05, 0.1, -cos(angle) * 0.05), 0.22f, 16, 0.98f)
+        }
+        val last = t == move.hit
+        if (last || t == move.hit - 16 || t == move.hit - 8) {
+            flash(look, spot.at.add(spot.way.scale(0.3)), if (last) 1.6f else 0.8f)
+            repeat(if (last) 2 else 1) { i ->
+                add(Ring(12 + i * 4, look, { age -> spot.at.add(spot.way.scale(0.3 + age * 0.08)) }, spot.way, 0.25f, if (last) 3.4f else 1.7f, 0.35f, 0.9f))
+            }
+            val floor = move.boss.position().add(0.0, 0.15, 0.0)
+            add(Ring(14, look, { floor }, Vec3(0.0, 1.0, 0.0), 0.6f, if (last) 6f else 3f, 0.7f, 0.85f))
+        }
+    }
+
+    private val fissures = java.util.WeakHashMap<Move, FissureShape>()
+    private val ribs = java.util.WeakHashMap<Move, RibsShape>()
 
     /** Сила стекается ко рту босса: искры закручиваются внутрь, шар растёт, кольца сжимаются. */
     private fun charge(move: Move) {

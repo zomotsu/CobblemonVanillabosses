@@ -50,6 +50,13 @@ object BossAnimations {
 
     fun reset() = playing.clear()
 
+    /** Какое движение идёт и сколько тиков. */
+    fun current(entity: Entity, partialTick: Float): Pair<BossPose, Double>? {
+        val current = playing[entity.id] ?: return null
+        val t = (entity.tickCount + partialTick - current.start).toDouble()
+        return if (t >= 0 && t < current.pose.length) current.pose to t else null
+    }
+
     /** Сдвиг вперёд и вверх в блоках, наклон к цели и крен в градусах, растяжение по высоте. */
     private class Motion {
         var forward = 0.0
@@ -74,6 +81,7 @@ object BossAnimations {
             val t = time - current.start
             if (t < 0 || t >= current.pose.length || !entity.isAlive) {
                 playing.remove(entity.id)
+                if (current.pose == BossPose.SONIC && entity is Warden) entity.sonicBoomAnimationState.stop()
             } else {
                 val target = entity.level().getEntity(current.target)
                 val way = target?.position()?.subtract(entity.position())
@@ -168,6 +176,14 @@ object BossAnimations {
                     motion.spin += 360 * smooth(4.0, end - 6, t)
                 }
             }
+            // Кости двигает WardenPoses, здесь только прыжок, шаг и вдох
+            BossPose.POUND -> motion.up += 0.6 * sin(PI * ((t - hit + 9) / 9).coerceIn(0.0, 1.0))
+            BossPose.CLAMP -> motion.forward += 0.55 * smooth(hit - 3, hit, t) * (1 - smooth(hit + 8, end, t)) - 0.3 * smooth(4.0, 16.0, t) * (1 - smooth(hit - 3, hit, t))
+            BossPose.HEART -> {
+                val beats = kick(t - hit + 16, 3.0) + kick(t - hit + 8, 3.0)
+                motion.size *= 1 + 0.045 * beats + 0.12 * smooth(hit - 4, hit, t) * (1 - smooth(hit + 8, end, t))
+            }
+            BossPose.SONIC -> if (entity is Warden) sonicBoom(entity, t)
             BossPose.HURT -> {
                 val knock = exp(-t / 4.0) * (1 - exp(-t * 1.5)) * 1.4
                 motion.forward -= 0.9 * knock * big
@@ -176,6 +192,20 @@ object BossAnimations {
                 motion.stretch *= 1 - 0.09 * knock * cos(t * 0.8)
             }
         }
+    }
+
+    /** Ставит ванильную анимацию на нужный кадр: быстрый замах, выстрел в обычном темпе, пауза с раскрытой грудью. */
+    private fun sonicBoom(warden: Warden, t: Double) {
+        val frame = when {
+            t < 22 -> t * 1.5
+            t < 28 -> 33 + (t - 22)
+            t < 42 -> 39 + (t - 28) * 11 / 14
+            else -> 50 + (t - 42)
+        }
+        // Модель сама прибавит к этому долю тика, поэтому вычитаем её
+        val partial = t - Math.floor(t)
+        warden.sonicBoomAnimationState.start(warden.tickCount)
+        warden.sonicBoomAnimationState.fastForward(1, (frame - partial).toFloat())
     }
 
     private fun smooth(from: Double, to: Double, t: Double): Double {

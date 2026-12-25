@@ -384,7 +384,7 @@ object BossGameTests {
     /** Every kind of attack reaches its target, and nothing of it is left in the world. */
     fun attacksAreShown(helper: GameTestHelper, type: EntityType<out Mob>) {
         val moves = listOf(
-            "shadowball", "icebeam", "flamethrower", "darkpulse", "earthquake", "surf", "psychic", "powergem", "crunch", "bulkup"
+            "shadowball", "icebeam", "flamethrower", "darkpulse", "earthquake", "surf", "psychic", "powergem", "crunch", "bulkup", "boomburst"
         )
         lateinit var boss: Mob
         lateinit var player: ServerPlayer
@@ -403,8 +403,8 @@ object BossGameTests {
             }
             helper.assertTrue(landed.values.none { it() }, "an attack landed at once")
         }
-        // The earthquake throws pieces of the ground into the air
-        helper.runAtTickTime(24) { helper.assertTrue(parts() > 10, "${name(boss)}: only ${parts()} blocks in the air") }
+        // The earthquake throws pieces of the ground into the air; the crack of the Warden is drawn by the client
+        helper.runAtTickTime(24) { if (type != EntityType.WARDEN) helper.assertTrue(parts() > 10, "${name(boss)}: only ${parts()} blocks in the air") }
         helper.runAtTickTime(60) {
             helper.assertTrue(landed.values.all { it() }, "${name(boss)}: did not land: ${landed.filterValues { !it() }.keys}")
         }

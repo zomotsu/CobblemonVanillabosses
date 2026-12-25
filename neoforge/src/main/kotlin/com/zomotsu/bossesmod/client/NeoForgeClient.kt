@@ -26,6 +26,10 @@ object NeoForgeClient {
             MoveEffects.tick()
         }
         NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java) { event ->
+            // Крупная геометрия — вместе с сущностями: так её видят шейдеры
+            if (event.stage == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+                SolidEffects.render(event.camera.position, event.partialTick.getGameTimeDeltaPartialTick(false))
+            }
             // После всего мира: раньше облака рисуются поверх эффектов, а в графике «Превосходная» слои сводятся без них.
             // Матрицу вида к этому времени уже убрали, поэтому возвращаем её на время отрисовки
             if (event.stage == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
