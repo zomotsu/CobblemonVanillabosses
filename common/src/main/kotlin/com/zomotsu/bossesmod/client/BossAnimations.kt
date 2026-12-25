@@ -66,7 +66,7 @@ object BossAnimations {
     }
 
     /** Сколько тиков босс уже умирает; null — он жив. */
-    fun perish(entity: Entity, partialTick: Float = 0f): Double? = current(entity, partialTick)?.takeIf { it.first == BossPose.PERISH || it.first == BossPose.EXTINGUISH }?.second
+    fun perish(entity: Entity, partialTick: Float = 0f): Double? = current(entity, partialTick)?.takeIf { it.first == BossFinale.pose(entity) }?.second
 
     /** Сдвиг вперёд и вверх в блоках, наклон к цели и крен в градусах, растяжение по высоте. */
     private class Motion {
@@ -377,6 +377,20 @@ object BossAnimations {
                 motion.roll += smooth(hit, last, t) * 2.6 * sin(t * 3.4)
                 motion.size *= 1 + 0.1 * kick(t - hit, 5.0) + 0.14 * smooth(last - 12, last, t)
                 if (t >= last) motion.size = 0.001
+            }
+            // Шею, пасть и крылья двигает DragonPoses, путь тела общий с DragonFinale. Свет изнутри и тающую шкуру рисует сама игра
+            BossPose.SHATTER -> {
+                val last = BossFinale.DRAGON_END.toDouble()
+                motion.up += DragonFinale.lift(t)
+                motion.forward += DragonFinale.forward(t)
+                motion.pitch += DragonFinale.pitch(t) - 14 * kick(t - 1, 4.0)
+                motion.roll += 40 * smooth(5.0, 24.0, t) * (1 - smooth(30.0, 38.0, t)) + 9 * sin(t * 0.7) * kick(t - 1, 9.0)
+                motion.roll += smooth(hit, last, t) * 2.4 * sin(t * 3.4)
+                motion.spin += 360 * smooth(DragonFinale.DASH, hit - 1, t)
+                motion.stretch *= 1 + 0.12 * smooth(DragonFinale.DASH, 46.0, t) * (1 - smooth(50.0, hit, t))
+                motion.size *= 1 + 0.12 * kick(t - hit, 5.0) + 0.1 * smooth(last - 14, last, t)
+                if (t >= last) motion.size = 0.001
+                if (entity is EnderDragon) entity.dragonDeathTime = if (t < hit) 0 else 1 + (158 * (t - hit) / (last - hit)).toInt().coerceAtMost(160)
             }
             BossPose.HURT -> {
                 val knock = exp(-t / 4.0) * (1 - exp(-t * 1.5)) * 1.4

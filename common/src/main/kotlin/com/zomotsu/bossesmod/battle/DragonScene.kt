@@ -1,5 +1,6 @@
 package com.zomotsu.bossesmod.battle
 
+import com.cobblemon.mod.common.util.party
 import com.zomotsu.bossesmod.CobblemonVanillaBosses
 import com.zomotsu.bossesmod.config.BossesConfig
 import net.minecraft.core.BlockPos
@@ -29,6 +30,7 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import org.joml.Quaternionf
 import java.util.UUID
 
 /**
@@ -47,17 +49,35 @@ object DragonScene {
     private const val MIN_LIFT = 10
     private const val MAX_LIFT = 60
     /** Дракон чуть выше игрока: покемон не закрывает его, а луч виден целиком. */
-    private const val DRAGON_ABOVE = 2.5
+    const val DRAGON_ABOVE = 2.5
     /** Небо Края само затемняет всё вдали, поэтому цвета светлые. Цвета луны от середины к краю, на каком расстоянии от середины они сменяются, и кратеры: место и радиус. */
     private val MOON = listOf(
         Blocks.SNOW_BLOCK, Blocks.PEARLESCENT_FROGLIGHT, Blocks.CHERRY_PLANKS, Blocks.PINK_CONCRETE, Blocks.MAGENTA_CONCRETE, Blocks.PURPLE_CONCRETE
+    )
+    /** Чем становится цвет луны, когда она гаснет. */
+    private val DARK = mapOf(
+        Blocks.SNOW_BLOCK to Blocks.MAGENTA_CONCRETE, Blocks.PEARLESCENT_FROGLIGHT to Blocks.MAGENTA_CONCRETE, Blocks.CHERRY_PLANKS to Blocks.PURPLE_CONCRETE,
+        Blocks.PINK_CONCRETE to Blocks.PURPLE_CONCRETE, Blocks.MAGENTA_CONCRETE to Blocks.PURPLE_TERRACOTTA, Blocks.PURPLE_CONCRETE to Blocks.OBSIDIAN
     )
     private val MOON_STEPS = doubleArrayOf(0.22, 0.42, 0.58, 0.74, 0.9)
     private val CRATERS = listOf(Triple(-5, 3, 1.6), Triple(4, 5, 2.1), Triple(6, -2, 1.2), Triple(-3, -5, 1.9), Triple(-7, -1, 1.1), Triple(2, -7, 1.2))
 
     private const val DRAGON_DISTANCE = 20.0
+    /** Луна: насколько она позади дракона, высота её середины над островком, сторона клетки и сколько рядов от середины до края. */
+    const val MOON_BEHIND = 12.0
+    const val MOON_UP = 5.0
+    const val CELL = 1.4
+    const val MOON_ROWS = 9
+    /** Когда после раскола осколки луны осыпаются и сколько падают. */
+    private const val CRUMBLE = 30
+    private const val CRUMBLE_TICKS = 34
+    /** После финала островок опускается медленнее, под звёздами. */
+    private const val GENTLE_TICKS = 100
 
-    private class Piece(val entity: Entity, val offset: Vec3, val scale: Vec3, val yaw: Float)
+    /** Перед какой клеткой ряда [row] луна раскалывается, минус половина: неровный шов рядом с серединой. */
+    fun seam(row: Int): Double = Math.floorMod(row * 5 + row / 2, 4) - 1.5
+
+    private class Piece(val entity: Entity, val offset: Vec3, val scale: Vec3, val yaw: Float, val block: Block)
     private const val FALL_TICKS = 34
 
     private enum class Phase { RISING, BATTLE, WAITING, DESCENDING }
@@ -89,6 +109,10 @@ object DragonScene {
         val falling = ArrayList<Pair<Int, Entity>>()
         var clock = 0
         var placed = false
+        /** Куски луны слева (-1) и справа (1) от шва. */
+        val moon = ArrayList<Pair<Piece, Int>>()
+        /** Когда луна раскололась; -1 — цела. */
+        var shattered = -1
     }
 
     private val scenes = LinkedHashMap<UUID, Scene>()
@@ -170,11 +194,12 @@ object DragonScene {
             scene.ticks++
             scene.clock++
             scene.falling.removeIf { (tick, entity) -> (scene.clock >= tick).also { if (it) SceneParts.discard(entity) } }
+            if (scene.shattered >= 0 && scene.clock == scene.shattered + CRUMBLE) crumble(scene)
             when (scene.phase) {
                 Phase.RISING -> rise(scene)
                 Phase.BATTLE -> {
                     if (scene.ticks == 3) dropStones(scene)
-                    if (BossBattleManager.getActiveBattleByPlayer(player) == null) {
+                    if (BossBattleManager.getActiveBattleByPlayer(player) == null && !BossFinale.isRunning(scene.dragon.uuid)) {
                         next(scene, Phase.WAITING)
                     } else {
                         keepOnIsland(scene)
@@ -183,15 +208,20 @@ object DragonScene {
                 Phase.WAITING -> {
                     keepOnIsland(scene)
                     if (scene.ticks >= WAIT_TICKS) {
+                        // Покемоны не должны упасть вместе с камнем
+                        for (pokemon in player.party()) if (pokemon.entity?.position()?.let { it.distanceTo(scene.top) < 16 } == true) pokemon.recall()
                         removeBlocks(scene)
-                        mount(scene, scene.top)
+                        val root = scene.root
+                        // Разбитое не чинится: к прежним декорациям возвращаются только камни
+                        if (scene.shattered >= 0 && root != null) lay(scene, root) else mount(scene, scene.top)
                         next(scene, Phase.DESCENDING)
                     }
                 }
                 Phase.DESCENDING -> {
+                    val descend = if (scene.shattered >= 0) GENTLE_TICKS else DESCEND_TICKS
                     if (scene.ticks == 2 || scene.ticks == 5) player.displayClientMessage(Component.empty(), true)
-                    ride(scene, scene.top.lerp(scene.ground, ease(scene.ticks, DESCEND_TICKS)))
-                    if (scene.ticks >= DESCEND_TICKS) {
+                    ride(scene, scene.top.lerp(scene.ground, ease(scene.ticks, descend)))
+                    if (scene.ticks >= descend) {
                         end(scene, returnToGround = true)
                     }
                 }
@@ -242,6 +272,44 @@ object DragonScene {
         scene.level.playSound(null, scene.player.blockPosition(), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.HOSTILE, 2f, 0.5f)
     }
 
+    /** Куда островок опустит игрока. */
+    fun ground(player: ServerPlayer): Vec3? = scenes[player.uuid]?.ground
+
+    /** Дракон рассыпался: луна за ним гаснет и раскалывается, половины заваливаются в стороны. */
+    fun shatter(dragon: LivingEntity) {
+        val scene = scenes.values.firstOrNull { it.dragon === dragon } ?: return
+        if (scene.moon.isEmpty()) return
+        scene.shattered = scene.clock
+        // Шпили срываются по одному, вслед за луной
+        repeat(2) { strike(dragon) }
+        val forward = scene.forward
+        val side = Vec3(forward.z, 0.0, -forward.x)
+        val foot = forward.scale(DRAGON_DISTANCE + MOON_BEHIND).add(0.0, MOON_UP - MOON_ROWS * CELL, 0.0)
+        for ((piece, half) in scene.moon) {
+            // Крен вокруг оси, что смотрит на дракона: левая половина падает влево, правая вправо
+            val roll = Quaternionf().rotationAxis(Math.toRadians(-13.0 * half).toFloat(), forward.x.toFloat(), 0f, forward.z.toFloat())
+            val middle = piece.offset.add(0.0, piece.scale.y / 2, 0.0).subtract(foot)
+            val turned = Vec3(roll.transform(middle.toVector3f()))
+            SceneParts.paint(piece.entity, DARK.getValue(piece.block).defaultBlockState(), true)
+            SceneParts.swing(
+                piece.entity, foot.add(turned).add(side.scale(2.6 * half)).subtract(0.0, 1.5, 0.0), piece.scale,
+                roll.mul(Quaternionf().rotationY(Math.toRadians(piece.yaw.toDouble()).toFloat())), CRUMBLE - 1
+            )
+        }
+    }
+
+    /** Половины луны осыпаются в пустоту. */
+    private fun crumble(scene: Scene) {
+        val random = scene.level.random
+        for ((piece, half) in scene.moon) {
+            val side = Vec3(scene.forward.z, 0.0, -scene.forward.x).scale(half * (5.0 + random.nextDouble() * 5))
+            val turn = Quaternionf().rotationXYZ(random.nextFloat() * 3, random.nextFloat() * 3, random.nextFloat() * 3)
+            SceneParts.swing(piece.entity, piece.offset.add(side).subtract(0.0, 34.0 + random.nextDouble() * 22, 0.0), piece.scale.scale(0.35), turn, CRUMBLE_TICKS)
+            scene.falling.add(scene.clock + CRUMBLE_TICKS to piece.entity)
+        }
+        scene.moon.clear()
+    }
+
     private fun next(scene: Scene, phase: Phase) {
         scene.phase = phase
         scene.ticks = 0
@@ -267,25 +335,32 @@ object DragonScene {
         val at = feet.add(0.0, ROOT_HEIGHT, 0.0)
         val root = SceneParts.spawn(scene.level, at, null, glideTicks = 3) ?: return
         scene.root = root
-        val solid = scene.blocks.toHashSet()
-        for (block in scene.blocks) {
-            if (Direction.entries.all { block.relative(it) in solid }) continue
-            val offset = Vec3.atBottomCenterOf(block).subtract(scene.top).subtract(0.0, ROOT_HEIGHT, 0.0)
-            val part = SceneParts.spawn(scene.level, at, Blocks.END_STONE.defaultBlockState(), offset, glideTicks = 3) ?: continue
-            part.startRiding(root, true)
-            scene.stones.add(part)
-        }
+        lay(scene, root)
         decorate(scene, root, at)
         ride(scene, feet)
     }
 
+    /** Камни островка на невидимой сущности [root]. */
+    private fun lay(scene: Scene, root: Entity) {
+        val solid = scene.blocks.toHashSet()
+        for (block in scene.blocks) {
+            if (Direction.entries.all { block.relative(it) in solid }) continue
+            val offset = Vec3.atBottomCenterOf(block).subtract(scene.top).subtract(0.0, ROOT_HEIGHT, 0.0)
+            val part = SceneParts.spawn(scene.level, root.position(), Blocks.END_STONE.defaultBlockState(), offset, glideTicks = 3) ?: continue
+            part.startRiding(root, true)
+            scene.stones.add(part)
+        }
+    }
+
     /** Обсидиановые шпили с кристаллами по краям островка и обломки, летящие рядом. Они едут вместе с ним. */
     private fun decorate(scene: Scene, root: Entity, at: Vec3) {
-        fun part(block: Block, offset: Vec3, scale: Vec3, yaw: Float, glow: Boolean, spire: ArrayList<Piece>? = null) {
+        fun part(block: Block, offset: Vec3, scale: Vec3, yaw: Float, glow: Boolean, spire: ArrayList<Piece>? = null, half: Int = 0) {
             val place = offset.subtract(0.0, ROOT_HEIGHT, 0.0)
             val entity = SceneParts.spawn(scene.level, at, block.defaultBlockState(), place, scale, yaw, glideTicks = 3, glow = glow) ?: return
             entity.startRiding(root, true)
-            spire?.add(Piece(entity, place, scale, yaw))
+            val piece = Piece(entity, place, scale, yaw, block)
+            spire?.add(piece)
+            if (half != 0) scene.moon.add(piece to half)
         }
         val forward = scene.forward
         val side = Vec3(forward.z, 0.0, -forward.x)
@@ -318,8 +393,8 @@ object DragonScene {
         // Пурпурная луна позади дракона: на чёрном небе Края его самого не видно
         val moonYaw = Math.toDegrees(Math.atan2(forward.x, forward.z)).toFloat()
         // Свет гаснет от середины к краю; соседние клетки одного цвета в ряду сливаются в один блок
-        val moon = 9
-        val cell = 1.4
+        val moon = MOON_ROWS
+        val cell = CELL
         fun colour(column: Int, row: Int): Block? {
             val away = Math.hypot(column.toDouble(), row.toDouble()) / (moon + 0.4)
             if (away > 1) return null
@@ -333,9 +408,12 @@ object DragonScene {
             while (from <= moon) {
                 val block = colour(from, row)
                 var to = from
-                while (to < moon && colour(to + 1, row) === block) to++
+                // Через шов клетки не сливаются: по нему луна расколется
+                val seam = Math.floor(seam(row)).toInt()
+                while (to < moon && to != seam && colour(to + 1, row) === block) to++
                 if (block != null) part(
-                    block, at(DRAGON_DISTANCE + 12, (from + to) / 2.0 * cell, 5.0 + row * cell), Vec3((to - from + 1) * cell, cell, 0.6), moonYaw, true
+                    block, at(DRAGON_DISTANCE + MOON_BEHIND, (from + to) / 2.0 * cell, MOON_UP + row * cell), Vec3((to - from + 1) * cell, cell, 0.6), moonYaw, true,
+                    half = if (to <= seam) -1 else 1
                 )
                 from = to + 1
             }
@@ -383,6 +461,7 @@ object DragonScene {
         scene.root = null
         scene.stones.clear()
         scene.spires.clear()
+        scene.moon.clear()
         scene.falling.clear()
         root.passengers.toList().forEach { if (it is ServerPlayer) it.stopRiding() else SceneParts.discard(it) }
         SceneParts.discard(root)

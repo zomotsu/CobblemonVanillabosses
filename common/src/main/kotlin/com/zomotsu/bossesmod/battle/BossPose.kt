@@ -54,5 +54,7 @@ enum class BossPose(val hitTick: Int, val length: Int) {
     /** Гибель Вардена: на [hitTick] сердце вырывается из груди, на [BossFinale.END] он рассыпается. Дальше тела не видно. */
     PERISH(72, 130),
     /** Гибель Иссушителя: головы гаснут по одной, на [hitTick] из трещин бьёт свет, на [BossFinale.WITHER_END] его разрывает. */
-    EXTINGUISH(66, 130)
+    EXTINGUISH(66, 130),
+    /** Гибель Дракона: падает, взмывает к луне, на [hitTick] его прошивает свет, на [BossFinale.DRAGON_END] он рассыпается на звёзды. */
+    SHATTER(58, 130)
 }

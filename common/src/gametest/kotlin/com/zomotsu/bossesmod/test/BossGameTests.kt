@@ -559,6 +559,53 @@ object BossGameTests {
     }
 
     /**
+     * The Dragon has no item to drop: after its finale it leaves the usual 500 experience, all at the winner's feet, and is gone.
+     * With [leave] the winner logs out in the middle and still gets it.
+     */
+    fun finaleKillsDragon(helper: GameTestHelper, leave: Boolean) {
+        lateinit var boss: Mob
+        lateinit var player: ServerPlayer
+        var won = -1L
+        var before = 0
+        fun experience(): Int = player.totalExperience - before + helper.level.getEntitiesOfClass(
+            net.minecraft.world.entity.ExperienceOrb::class.java, player.boundingBox.inflate(12.0)
+        ) { true }.sumOf { orb ->
+            val tag = orb.saveWithoutId(net.minecraft.nbt.CompoundTag())
+            tag.getShort("Value") * tag.getInt("Count").coerceAtLeast(1)
+        }
+        helper.runAtTickTime(1) {
+            boss = spawnBoss(helper, EntityType.ENDER_DRAGON, BlockPos(1, 1, 1))
+            player = startBattle(helper, boss)
+        }
+        afterBattle(helper, { boss }, ">forcewin p1") {
+            won = helper.tick
+            before = player.totalExperience
+            helper.assertTrue(boss.isAlive && BossBattleManager.isBattleActive(boss), "no finale, or the dragon is not protected in it")
+            (boss as net.minecraft.world.entity.boss.enderdragon.EnderDragon).let { it.hurt(it.head, it.damageSources().playerAttack(player), 1000f) }
+            helper.assertTrue(boss.isAlive && boss.health > 1, "hurt in its finale")
+            helper.assertTrue(experience() == 0, "experience before death")
+        }
+        helper.onEachTick {
+            if (won < 0) return@onEachTick
+            val passed = helper.tick - won
+            if (leave && passed == 30L) {
+                BossEventListener.onPlayerLoggedOut(player)
+                helper.assertTrue(boss.isRemoved, "alive after the winner left")
+            }
+            if (!leave && passed == 60L) helper.assertTrue(boss.isAlive, "died before the end of its finale")
+            // Counted at once: orbs roll away and are picked up
+            if (passed == if (leave) 30L else 95L) {
+                helper.assertTrue(boss.isRemoved && boss.isDeadOrDying, "still here, health ${boss.health}")
+                helper.assertFalse(BossBattleManager.isBattleActive(boss), "the finale goes on")
+                helper.assertTrue(experience() == 500, "${experience()} experience instead of 500")
+                helper.level.getEntitiesOfClass(net.minecraft.world.entity.ExperienceOrb::class.java, player.boundingBox.inflate(12.0)) { true }.forEach { it.discard() }
+                cleanUp(boss, player)
+                helper.succeed()
+            }
+        }
+    }
+
+    /**
      * A defeated Warden or Wither dies only after its finale: until then nothing can hurt it and no new battle starts, and in the end
      * it leaves its loot, once, and the blocks around stay whole. With [leave] the player logs out in the middle, which must not cost them the victory.
      */

@@ -2,6 +2,7 @@ package com.zomotsu.bossesmod.battle
 
 import com.cobblemon.mod.common.util.party
 import com.zomotsu.bossesmod.config.BossesConfig
+import com.zomotsu.bossesmod.mixin.EnderDragonInvoker
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvent
@@ -9,6 +10,8 @@ import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon
+import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase
 import net.minecraft.world.entity.boss.wither.WitherBoss
 import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.phys.Vec3
@@ -32,17 +35,27 @@ object BossFinale {
     val HEADS = intArrayOf(16, 31, 48)
     const val WITHER_END = 94
 
+    /** Дракон рассыпается на звёзды. */
+    const val DRAGON_END = 94
+    /** Ванильная гибель Дракона длится 200 тиков, но опыт сыплется и портал открывается только в последние пятьдесят. */
+    private const val VANILLA_REST = 50
+
     private const val FAR = 48.0
 
     /** Последнее движение этого босса; null — он умирает сразу. */
     fun pose(boss: Entity): BossPose? = when (boss) {
         is Warden -> BossPose.PERISH
         is WitherBoss -> BossPose.EXTINGUISH
+        is EnderDragon -> BossPose.SHATTER
         else -> null
     }
 
     /** На каком тике финала босс умирает. */
-    fun end(boss: Entity): Int = if (boss is WitherBoss) WITHER_END else END
+    fun end(boss: Entity): Int = when (boss) {
+        is WitherBoss -> WITHER_END
+        is EnderDragon -> DRAGON_END
+        else -> END
+    }
 
     private class Finale(val player: ServerPlayer, val boss: LivingEntity) {
         var ticks = 0
@@ -93,6 +106,7 @@ object BossFinale {
         finales.remove(finale.boss.uuid) ?: return
         farewells.add(Farewell(finale.player, finale.boss.position()))
         GroundScene.collapse(finale.boss)
+        if (finale.boss is EnderDragon) return finishDragon(finale.player, finale.boss)
         sound(finale.boss, SoundEvents.BEACON_DEACTIVATE, 2f, 0.6f)
         if (finale.boss is WitherBoss) sound(finale.boss, SoundEvents.GENERIC_EXPLODE.value(), 3f, 0.7f)
         else sound(finale.boss, SoundEvents.AMETHYST_BLOCK_BREAK, 2f, 0.6f)
@@ -100,6 +114,27 @@ object BossFinale {
         BossBattleManager.finishVictory(finale.player, finale.boss)
         // Тело уже рассыпалось: ванильное падение набок и белый дым не нужны, добыча и опыт к этому мигу выпали
         if (finale.boss.isDeadOrDying) finale.boss.remove(Entity.RemovalReason.KILLED)
+    }
+
+    /**
+     * Дракон уже рассыпался на звёзды, поэтому остаток его ванильной гибели проходит сразу: тот же опыт, портал и яйцо.
+     * Опыт ждёт игрока там, куда его опустит островок.
+     */
+    private fun finishDragon(player: ServerPlayer, dragon: EnderDragon) {
+        sound(dragon, SoundEvents.GENERIC_EXPLODE.value(), 5f, 0.6f)
+        sound(dragon, SoundEvents.AMETHYST_CLUSTER_BREAK, 5f, 0.5f)
+        sound(dragon, SoundEvents.TRIDENT_THUNDER.value(), 3f, 1.3f)
+        DragonScene.shatter(dragon)
+        val ground = DragonScene.ground(player) ?: player.position()
+        BossBattleManager.finishVictory(player, dragon)
+        if (dragon.phaseManager.currentPhase.phase !== EnderDragonPhase.DYING && !dragon.isDeadOrDying) return
+        dragon.health = 0f
+        dragon.dragonDeathTime = maxOf(dragon.dragonDeathTime, 200 - VANILLA_REST)
+        repeat(VANILLA_REST) {
+            if (dragon.isRemoved) return
+            dragon.setPos(ground.x, ground.y + 1, ground.z)
+            (dragon as EnderDragonInvoker).`bossesmod$tickDeath`()
+        }
     }
 
     /** Покемон после боя бродит где хочет и заслонил бы босса: он возвращается к игроку, сбоку от него. */
@@ -117,6 +152,7 @@ object BossFinale {
     private fun play(player: ServerPlayer, boss: LivingEntity, t: Int) {
         if (t % 10 == 1) clearStage(player, boss.position())
         if (boss is WitherBoss) return extinguish(boss, t)
+        if (boss is EnderDragon) return shatter(boss, t)
         val at = boss.position()
         when (t) {
             1 -> sound(boss, SoundEvents.WARDEN_HURT, 2f, 0.6f)
@@ -154,6 +190,30 @@ object BossFinale {
             GroundScene.strike(boss, boss.position(), true)
         }
         if (t > BossPose.EXTINGUISH.hitTick && t % 6 == 0) sound(boss, SoundEvents.DEEPSLATE_BREAK, 1.6f, 0.4f + (t - BossPose.EXTINGUISH.hitTick) * 0.03f)
+    }
+
+    private fun shatter(boss: EnderDragon, t: Int) {
+        val hit = BossPose.SHATTER.hitTick
+        when (t) {
+            1 -> sound(boss, SoundEvents.ENDER_DRAGON_HURT, 4f, 0.6f)
+            8, 16 -> sound(boss, SoundEvents.ENDER_DRAGON_FLAP, 4f, 0.5f)
+            30 -> sound(boss, SoundEvents.BEACON_ACTIVATE, 3f, 0.6f)
+            38 -> {
+                sound(boss, SoundEvents.ENDER_DRAGON_GROWL, 5f, 0.8f)
+                sound(boss, SoundEvents.TRIDENT_RIPTIDE_3.value(), 4f, 0.6f)
+                GroundScene.strike(boss, boss.position(), false)
+            }
+            42, 46, 50, 54 -> sound(boss, SoundEvents.ENDER_DRAGON_FLAP, 4f, 0.8f + (t - 42) * 0.03f)
+            hit -> {
+                // Предсмертный крик, как в обычной игре: его слышно по всему Краю
+                boss.level().globalLevelEvent(1028, boss.blockPosition(), 0)
+                sound(boss, SoundEvents.TRIDENT_THUNDER.value(), 3f, 1.5f)
+            }
+        }
+        if (t > hit && (t - hit) % 7 == 0) {
+            sound(boss, SoundEvents.AMETHYST_BLOCK_BREAK, 4f, 0.5f + (t - hit) * 0.025f)
+            GroundScene.flinch(boss)
+        }
     }
 
     private fun sound(boss: LivingEntity, sound: SoundEvent, volume: Float, pitch: Float) {

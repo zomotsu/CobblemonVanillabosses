@@ -141,6 +141,21 @@ object DragonPoses {
                 wings(gaze + clap, 26 * gaze + 26 * strain - 34 * clap, 4 * gaze - 12 * strain + 34 * clap, 30 * gaze + 14 * strain + 26 * clap)
                 tail = -10 * gaze - 8 * strain + 16 * clap
             }
+            // Обмяк и падает, взмывает со сложенными крыльями, распахивается и кричит в небо
+            BossPose.SHATTER -> {
+                val dash = DragonFinale.DASH
+                val limp = smooth(2.0, 12.0, t) * (1 - smooth(dash - 8, dash, t))
+                val fly = smooth(dash - 8, dash, t) * (1 - smooth(hit - 5, hit, t))
+                val torn = smooth(hit - 5, hit, t)
+                bend(HIGH, 0.5 * kick(t - 1, 5.0)); bend(TUCK, 0.55 * limp); bend(THRUST, 0.9 * fly); bend(HIGH, 0.7 * torn)
+                jawed = maxOf(kick(t - 1, 6.0), limp, fly, torn)
+                jaw = 44 * kick(t - 1, 6.0) + 10 * limp + 26 * fly + 58 * torn
+                shake = 4 * sin(t * 2.8) * torn
+                roll = 14 * sin(t * 0.3) * limp
+                // В падении крылья задирает ветром, на рывке бьют часто
+                wings(1.0, 62 * limp + fly * (14 + 34 * sin(t * 0.85)) + torn * (24 + 7 * sin(t * 1.9)), -24 * limp + fly * 12 * sin(t * 0.85 - 1) - 10 * torn, -14 * limp - 26 * fly + 6 * torn)
+                tail = 16 * limp - 10 * fly + 9 * sin(t * 0.9) * torn
+            }
             // Копит шар у груди, швыряет его вверх, следит за ним и обрушивает кивком
             else -> if (pose == BossPose.HURL) {
                 val land = land(pose)
@@ -161,7 +176,7 @@ object DragonPoses {
     /** Без движения модель машет крыльями пять раз в секунду, а без ИИ застывает; в бою дракон парит спокойно. */
     @JvmStatic
     fun flap(entity: Entity, partialTick: Float, usual: Float): Float =
-        if (CobblemonClient.battle == null) usual else (Math.floorMod(entity.tickCount, 2400) + partialTick) * 0.04f
+        if (CobblemonClient.battle == null && !BossAnimations.isPerishing(entity)) usual else (Math.floorMod(entity.tickCount, 2400) + partialTick) * 0.04f
 
     /** Поправка наклона части шеи [part] (6 — голова) в градусах. */
     @JvmStatic

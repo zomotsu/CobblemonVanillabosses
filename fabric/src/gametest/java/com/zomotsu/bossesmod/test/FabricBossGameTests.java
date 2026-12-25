@@ -126,7 +126,12 @@ public final class FabricBossGameTests implements FabricGameTest {
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "victory_ender_dragon", timeoutTicks = 4000)
     public void enderDragonVictory(GameTestHelper helper) {
-        BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.ENDER_DRAGON);
+        BossGameTests.INSTANCE.finaleKillsDragon(helper, false);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "victory_ender_dragon_leave", timeoutTicks = 4000)
+    public void enderDragonVictoryThenLogout(GameTestHelper helper) {
+        BossGameTests.INSTANCE.finaleKillsDragon(helper, true);
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "victory_elder_guardian", timeoutTicks = 4000)

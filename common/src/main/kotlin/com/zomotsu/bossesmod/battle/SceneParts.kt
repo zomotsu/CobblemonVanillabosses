@@ -80,6 +80,9 @@ object SceneParts {
 
     fun morphCube(entity: Entity, scale: Vec3, rotation: Quaternionf, ticks: Int) = morph(entity, cube(scale, rotation), ticks)
 
+    /** То же, но блок ещё и поворачивается как угодно; [middle] — его середина. */
+    fun swing(entity: Entity, middle: Vec3, scale: Vec3, rotation: Quaternionf, ticks: Int) = morph(entity, cube(scale, rotation, middle), ticks)
+
     private fun morph(entity: Entity, transformation: CompoundTag, ticks: Int) {
         // У BlockDisplay нет открытых сеттеров, поэтому через NBT
         val tag = entity.saveWithoutId(CompoundTag())
@@ -113,10 +116,10 @@ object SceneParts {
         }
     }
 
-    private fun cube(scale: Vec3, rotation: Quaternionf): CompoundTag {
+    private fun cube(scale: Vec3, rotation: Quaternionf, middle: Vec3 = Vec3.ZERO): CompoundTag {
         val center = rotation.transform(Vector3f((scale.x / 2).toFloat(), (scale.y / 2).toFloat(), (scale.z / 2).toFloat()))
         return CompoundTag().apply {
-            put("translation", floats(-center.x.toDouble(), -center.y.toDouble(), -center.z.toDouble()))
+            put("translation", floats(middle.x - center.x, middle.y - center.y, middle.z - center.z))
             put("scale", floats(scale.x, scale.y, scale.z))
             put("left_rotation", floats(rotation.x.toDouble(), rotation.y.toDouble(), rotation.z.toDouble(), rotation.w.toDouble()))
             put("right_rotation", floats(0.0, 0.0, 0.0, 1.0))

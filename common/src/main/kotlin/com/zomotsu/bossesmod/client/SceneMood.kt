@@ -178,7 +178,7 @@ object SceneMood {
         oldFlare = flare
         // Кто ушёл далеко от арены, видит обычный мир
         val near = minecraft.gameRenderer.mainCamera.position.distanceTo(center) < tone.shells[0] - 3
-        strength = (strength + if (found != null && near) 0.025f else if (dawn >= 0) -0.016f else -0.05f).coerceIn(0f, 1f)
+        strength = (strength + if (found != null && near) 0.025f else if (dawn >= 0) -0.016f else if (tone === VOID && found == null && near && CobblemonClient.battle == null) -0.009f else -0.05f).coerceIn(0f, 1f)
         // В финале свет проваливается дважды: сердце вырывается, потом лопается
         val death = boss?.takeIf { !it.isRemoved }?.let { BossAnimations.perish(it) }?.toInt()
         val moment = if (death != null) boss!!.let { val hit = BossFinale.pose(it)!!.hitTick; if (death <= hit) hit else BossFinale.end(it) } - death

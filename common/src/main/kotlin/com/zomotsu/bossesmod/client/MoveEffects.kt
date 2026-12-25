@@ -108,6 +108,7 @@ object MoveEffects {
         "soul" to Look(WISP, 8, 0xF2FFFF, 0x9CF2FF, 0x3CC4EE, 0x1C6FC4, 0x0E2A5C).heavy(-0.01f)
     )
     private val DAWN = Look(SPARK, 1, 0xFFFFFF, 0xFFF6D8, 0xFFE6A0, 0xFFD070, 0xC89040).heavy(-0.001f)
+    private val STARDUST = Look(STAR, 1, 0xFFFFFF, 0xFFF0FF, 0xE8C8FF, 0xB890FF, 0x6A48C0).heavy(0.0005f)
     private val SOOT = Look(SMOKE, 8, 0x4A3A5C, 0x2E2438, 0x1C1624, 0x120E18, 0x08060C)
     private val CHAR = Look(CHIP, 1, 0xA8A29C, 0x7A7674, 0x545256, 0x343236, 0x1A191C).heavy(0.04f)
     private val SOIL = Look(CHIP, 1, 0x7A5E4A, 0x5E4636, 0x463428, 0x30231B, 0x1C140F).heavy(0.04f)
@@ -245,6 +246,39 @@ object MoveEffects {
         }
     }
 
+    /** Снопы света из тела [at]: прорываются по одному, больше вверх, медленно вращаются. */
+    private class Shafts(life: Int, val look: Look, val count: Int, val reach: Float, val turn: Float, val at: () -> Vec3) : Fx(life, Layer.LIGHT) {
+
+        override fun draw(brush: Brush) {
+            val time = age + brush.partial
+            val center = at().subtract(brush.camera)
+            val u = (PLAIN + 0.5f) / 8
+            val v = 0.5f / 8
+            val fade = ((life - time) / 2f).coerceIn(0f, 1f)
+            for (i in 0 until count) {
+                // Первые редкие, потом всё чаще
+                val born = life * 0.86f * Mth.sqrt(i / count.toFloat())
+                val open = ((time - born) / 4f).coerceIn(0f, 1f)
+                if (open <= 0f) continue
+                val y = 1 - 1.5f * (i * 0.618034f + 0.3f).mod(1f)
+                val flat = Mth.sqrt((1 - y * y).coerceAtLeast(0f))
+                val yaw = i * 2.4f + turn * 6 + time * 0.012f * (if (i % 2 == 0) 1 else -1)
+                val way = Vec3((sin(yaw) * flat).toDouble(), y.toDouble(), (cos(yaw) * flat).toDouble())
+                val far = center.add(way.scale((reach * (0.65f + 0.35f * sin(i * 1.7f)) * open).toDouble()))
+                val side = way.cross(center).normalize()
+                fun shaft(wide: Double, tone: Float, alpha: Float) {
+                    val end = side.scale(wide)
+                    val root = side.scale(wide * 0.12)
+                    fun corner(p: Vec3, shown: Float) = brush.vertex(p.x.toFloat(), p.y.toFloat(), p.z.toFloat(), u, v, look, tone, shown * fade)
+                    corner(center.subtract(root), alpha); corner(far.subtract(end), 0f); corner(far.add(end), 0f); corner(center.add(root), alpha)
+                }
+                val wide = 1.1 + 0.9 * ((i * 0.37) % 1.0)
+                shaft(wide * 1.7, 0.5f, 0.75f)
+                shaft(wide * 0.7, 0f, 1f)
+            }
+        }
+    }
+
     /** Луч из трёх слоёв с бегущей текстурой: широкое сияние, поток и белая сердцевина. */
     private class Beam(
         life: Int, val look: Look, val start: () -> Vec3, val end: () -> Vec3, val width: Float, val alpha: Float = 1f, val core: Boolean = true
@@ -335,7 +369,11 @@ object MoveEffects {
 
     /** Босс, который умирает. */
     private class Perish(val boss: LivingEntity) {
-        val shape = if (boss is WitherBoss) WitherFinale(boss) else PerishShape(boss)
+        val shape = when (boss) {
+            is WitherBoss -> WitherFinale(boss)
+            is EnderDragon -> DragonFinale(boss)
+            else -> PerishShape(boss)
+        }
         var ticks = 0
     }
 
@@ -380,7 +418,11 @@ object MoveEffects {
         CameraShake.tick()
         perishing.removeIf { perish ->
             perish.ticks++
-            if (perish.shape is PerishShape) play(perish, perish.shape) else extinguish(perish)
+            when (perish.shape) {
+                is PerishShape -> play(perish, perish.shape)
+                is DragonFinale -> shatter(perish, perish.shape)
+                else -> extinguish(perish)
+            }
             perish.ticks > BossFinale.end(perish.boss) + 46
         }
         moves.removeIf { move ->
@@ -540,6 +582,62 @@ object MoveEffects {
         // Пылинки плывут в луче света
         if (t in last + 14..last + 46) repeat(count(2)) {
             bit(DAWN, floor.add(random.nextGaussian() * 1.1, 0.3 + random.nextDouble() * 4, random.nextGaussian() * 1.1), Vec3(random.nextGaussian() * 0.01, 0.02 + random.nextDouble() * 0.02, random.nextGaussian() * 0.01), 0.13f, 30, 0.99f)
+        }
+    }
+
+    /** Ленты, созвездие и трещину по луне рисует [DragonFinale]; здесь вспышки, искры и звёздная пыль. */
+    private fun shatter(perish: Perish, shape: DragonFinale) {
+        val t = perish.ticks
+        val look = LOOKS.getValue("dragon")
+        val pink = LOOKS.getValue("psychic")
+        val hit = BossPose.SHATTER.hitTick
+        val last = BossFinale.DRAGON_END
+        val dash = DragonFinale.DASH.toInt()
+        val body = shape.center(t.toDouble())
+        val eye = Minecraft.getInstance().gameRenderer.mainCamera.position
+        val up = Vec3(0.0, 1.0, 0.0)
+        // Падает, теряя искры
+        if (t in 1..30) {
+            repeat(count(3)) { bit(look, body.add(direction().scale(3.0)), Vec3(0.0, 0.05, 0.0), 0.32f, 24, 0.97f) }
+            if (t % 3 == 0) smoke(SOOT, body.add(direction().scale(2.0)), Vec3(0.0, 0.08, 0.0), 2.2f, 26, 0.4f)
+        }
+        // Внизу, за краем, разгорается свет
+        if (t in dash - 12 until dash) glow(look, body, 3f + (t - dash + 12) * 0.5f, 3, 0.25f, 0.5f)
+        if (t == dash) {
+            CameraShake.kick(eye, 3f)
+            flash(look, body, 6f)
+            for (i in 0..2) add(Ring(16 + i * 4, look, { body.add(0.0, i * 2.5, 0.0) }, up, 0.8f, 8f - i * 1.5f, 0.8f, 0.9f))
+        }
+        if (t in dash until hit) repeat(count(7)) {
+            bit(if (it % 3 == 0) pink else look, body.add(direction().scale(1.8)), Vec3(random.nextGaussian() * 0.05, -0.15 - random.nextDouble() * 0.2, random.nextGaussian() * 0.05), 0.42f, 22, 0.95f)
+        }
+        if (t == hit) {
+            CameraShake.kick(eye, 3.6f)
+            SceneMood.flash()
+            flash(look, body, 6f)
+            add(Shafts(last - hit, pink, 28, 24f, random.nextFloat()) { shape.center(perish.ticks.toDouble()) })
+            for (i in 0..1) add(Ring(16 + i * 5, if (i == 0) look else pink, { body }, eye.subtract(body), 0.8f, 9f + i * 3, 0.8f, 0.9f))
+        }
+        if (t in hit until last) {
+            glow(look, body, 3f + (t - hit) * 0.1f, 3, 0.25f, 0.4f)
+            repeat(count(3)) { bit(if (it == 0) pink else look, body, direction().scale(0.25 + random.nextDouble() * 0.35), 0.34f, 20, 0.95f) }
+            if ((t - hit) % 7 == 0) {
+                CameraShake.kick(eye, 0.8f + (t - hit) * 0.05f)
+                add(Ring(12, pink, { body }, direction(), 0.6f, 5f, 0.5f, 0.8f))
+            }
+        }
+        if (t == last - 1) {
+            CameraShake.kick(eye, 6f)
+            SceneMood.flash()
+            flash(look, body, 12f)
+            flash(pink, body, 8f)
+            add(Ring(26, look, { body }, eye.subtract(body), 1f, 20f, 1.4f, 1f))
+            add(Ring(34, pink, { body }, up, 1f, 26f, 1.6f, 0.9f))
+            repeat(count(80)) { bit(if (it % 3 == 0) pink else look, body, direction().scale(0.3 + random.nextDouble() * 0.7), 0.42f + random.nextFloat() * 0.3f, 30 + random.nextInt(20), 0.93f) }
+        }
+        // Звёздная пыль опускается вокруг игрока
+        if (t in last + 8..last + 46) repeat(count(3)) {
+            bit(STARDUST, eye.add(random.nextGaussian() * 6, 3 + random.nextDouble() * 5, random.nextGaussian() * 6), Vec3(0.0, -0.05 - random.nextDouble() * 0.05, 0.0), 0.12f + random.nextFloat() * 0.1f, 50, 0.99f)
         }
     }
 
