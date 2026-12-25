@@ -23,7 +23,15 @@ enum class MoveStyle(private val land: Int) {
     /** Аура-сфера Иссушителя: сфера у рёбер из огня душ. */
     SPHERE(9),
     /** Усиление Иссушителя: тёмная корона. */
-    CROWN(0);
+    CROWN(0),
+    /** Луч стража: холод с шипов, луч из глаза, лёд на цели. */
+    FREEZE(42),
+    /** Волна стража: струи с шипов кормят её, потом остаётся пена. */
+    TIDE(40),
+    /** Взгляд стража: клетка из призмариновых граней. */
+    CAGE(42),
+    /** Кристаллы с шипов стража. */
+    GEMS(42);
 
     fun landAfter(distance: Double): Int =
         if (this == QUAKE) Math.ceil((distance.coerceAtMost(15.0) - 1.5) / QUAKE_SPEED).toInt().coerceAtLeast(0) else land

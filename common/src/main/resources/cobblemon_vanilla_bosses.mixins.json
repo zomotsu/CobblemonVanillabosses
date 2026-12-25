@@ -8,6 +8,7 @@
     "PokemonMixin",
     "PokemonPropertiesMixin",
     "RaidBossMixin",
+    "MoveInstructionMixin",
     "ChallengeHandlerMixin",
     "BagCaptureBlockMixin",
     "SpeciesAccessor",
@@ -26,6 +27,7 @@
     "client.BossAnimationMixin",
     "client.BossBonesMixin",
     "client.BossShellMixin",
+    "client.CameraShakeMixin",
     "client.RaidBossPokemonRendererMixin"
   ],
   "injectors": {

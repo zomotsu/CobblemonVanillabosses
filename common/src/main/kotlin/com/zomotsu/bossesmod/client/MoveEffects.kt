@@ -20,6 +20,7 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon
 import net.minecraft.world.entity.boss.wither.WitherBoss
+import net.minecraft.world.entity.monster.ElderGuardian
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3f
 import kotlin.math.PI
@@ -100,6 +101,7 @@ object MoveEffects {
         "flying" to Look(WISP, 8, 0xFFFFFF, 0xE8F8FF, 0xB8E0FF, 0x86B4E8, 0x5070B0).heavy(0f),
         "bug" to Look(SPARK, 1, 0xFBFFC0, 0xD8F04A, 0x9CCB2C, 0x5A8A1E, 0x2A4A10).heavy(0.01f),
         "sculk" to Look(WISP, 8, 0xE8FFFF, 0x7CF5EA, 0x22C2C9, 0x0E6E82, 0x062A3C).heavy(-0.006f),
+        "gem" to Look(SHARD, 1, 0xFFFFFF, 0xE6FFF4, 0xA6F0DC, 0x5CC0C4, 0x2A6C8C).heavy(0.03f),
         "soul" to Look(WISP, 8, 0xF2FFFF, 0x9CF2FF, 0x3CC4EE, 0x1C6FC4, 0x0E2A5C).heavy(-0.01f)
     )
     private val SOOT = Look(SMOKE, 8, 0x4A3A5C, 0x2E2438, 0x1C1624, 0x120E18, 0x08060C)
@@ -321,7 +323,7 @@ object MoveEffects {
 
         fun mouth(): Vec3 =
             if (boss is WitherBoss) BossBones.heads(boss)[0].at
-            else if (style >= MoveStyle.SONIC) BossBones.chest(boss).at
+            else if (style >= MoveStyle.SONIC || boss is ElderGuardian) BossBones.chest(boss).at
             else if (boss is EnderDragon) boss.position().add(way().scale(7.5)).add(0.0, 1.2, 0.0)
             else boss.position().add(0.0, boss.bbHeight * 0.7, 0.0).add(way().scale(boss.bbWidth / 2 + 0.6))
 
@@ -343,6 +345,7 @@ object MoveEffects {
         moves.clear()
         effects.clear()
         SolidEffects.reset()
+        CameraShake.reset()
         BossBones.reset()
     }
 
@@ -353,6 +356,7 @@ object MoveEffects {
         effects.removeIf { ++it.age >= it.life }
         effects.forEach { it.tick() }
         SolidEffects.tick()
+        CameraShake.tick()
         moves.removeIf { move ->
             move.ticks++
             if (move.boss.isRemoved) return@removeIf true
@@ -469,6 +473,10 @@ object MoveEffects {
             MoveStyle.ROOTS -> roots(move)
             MoveStyle.SPHERE -> sphere(move)
             MoveStyle.CROWN -> crown(move)
+            MoveStyle.FREEZE -> freeze(move)
+            MoveStyle.TIDE -> tide(move)
+            MoveStyle.CAGE -> cage(move)
+            MoveStyle.GEMS -> gems(move)
             MoveStyle.SURF -> surf(move)
             MoveStyle.PSYCHIC -> psychic(move)
             MoveStyle.SHARDS -> shards(move)
@@ -734,6 +742,113 @@ object MoveEffects {
         if (t in move.hit..move.hit + 14) repeat(count(3)) { bit(look, move.boss.boundingBox.center.add(direction().scale(1.4)), Vec3(0.0, 0.1, 0.0), 0.3f, 14) }
     }
 
+    /** Луч и лёд рисует [FreezeShape]; здесь холод, стекающий в глаз, и снежная пыль. */
+    private fun freeze(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) freezes[move] = FreezeShape(move.boss, move.target, move.hit, move.land, look === LOOKS["ice"]).also(SolidEffects::add)
+        val shape = freezes[move] ?: return
+        if (t in 2 until move.hit) {
+            val spikes = BossBones.spikes(move.boss)
+            repeat(count(6)) { stream(look, spikes[random.nextInt(12)].at, move::mouth, 9, 0.26f, 0.3, if (it % 2 == 0) look.bit else GLOW) }
+        }
+        val firing = t in move.hit..move.hit + FreezeShape.HOLD
+        if (t < move.hit || firing) glow(look, move.mouth(), 0.4f + 1.0f * (t / move.hit.toFloat()).coerceAtMost(1f), 3, 0.4f, 0.6f)
+        // Мгновение перед выстрелом: холод схлопывается в точку
+        if (t == move.hit - 5) add(Ring(5, look, { move.mouth() }, move.goal().subtract(move.mouth()), 3.2f, 0.2f, 0.5f, 1f, warm = 0f, cool = 0.6f))
+        if (t == move.hit) {
+            flash(look, move.mouth(), 2.6f)
+            add(Beam(FreezeShape.HOLD + 2, look, move::mouth, move::goal, 0.75f))
+            travellingRing(move, 7, 0.6f, 2f)
+            CameraShake.kick(move.goal(), 2f)
+        }
+        if (firing) CameraShake.kick(move.goal(), 0.45f)
+        if (firing && t % 6 == 3) travellingRing(move, 7, 0.4f, 1.3f)
+        if (firing) {
+            repeat(count(6)) { along(move, random.nextDouble()) }
+            repeat(count(2)) { smoke(look, move.goal().add(direction().scale(0.9)), direction().scale(0.06), 0.8f, 16, 0.25f) }
+        }
+        if (t in move.hit + 1..move.hit + FreezeShape.HOLD + 2) {
+            repeat(count(3)) { bit(look, shape.front(), direction().scale(0.1), 0.24f, 14) }
+            glow(look, move.goal(), 1.1f, 3, 0.4f, 0.4f)
+        }
+        if (t == move.land) {
+            impact(move, 1.3f)
+            repeat(count(26)) { smoke(look, move.goal().add(direction().scale(0.7)), direction().scale(0.1), 1.1f, 24, 0.35f) }
+        }
+    }
+
+    /** Волну и струи рисует [TideShape]; здесь брызги. */
+    private fun tide(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) tides[move] = TideShape(move.boss, move.target, move.hit, move.land).also(SolidEffects::add)
+        val shape = tides[move] ?: return
+        if (t in 2..move.hit + 14) {
+            val spikes = BossBones.spikes(move.boss)
+            repeat(count(4)) { spikes[random.nextInt(12)].let { bit(look, it.at, it.way.scale(0.2).add(0.0, 0.08, 0.0), 0.18f, 12, 0.95f) } }
+        }
+        if (t > move.hit + 8 && t < move.land) CameraShake.kick(move.goal(), 0.25f + 0.5f * (t - move.hit - 8) / 32f)
+        if (t in 10..move.land + 2) repeat(count(16)) {
+            val at = shape.crest(random.nextDouble() * 1.8 - 0.9, t.toDouble())
+            val speed = shape.way.scale(0.18 + random.nextDouble() * 0.2).add(0.0, 0.1 + random.nextDouble() * 0.12, 0.0)
+            if (it % 2 == 0) add(Bit(11, Layer.COVER, look, FOAM, 1, at, speed, 0.32f, 0.16f, 0f, 0.3f, 0.02f, 0.93f, 0.9f, roll(), 0.1f))
+            else bit(look, at, speed.add(direction().scale(0.05)), 0.17f, 13, 0.95f)
+        }
+        if (t == move.land) {
+            impact(move, 1.3f)
+            repeat(count(50)) { bit(look, move.goal(), direction().multiply(0.35, 0.0, 0.35).add(0.0, 0.25 + random.nextDouble() * 0.45, 0.0), 0.3f, 26, 0.95f) }
+        }
+    }
+
+    /** Нить взгляда и клетку рисует [CageShape]. */
+    private fun cage(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) SolidEffects.add(CageShape(move.boss, move.target, move.hit, move.land))
+        if (t < move.land + 2) glow(look, move.mouth(), 0.5f + 0.7f * (t / move.hit.toFloat()).coerceAtMost(1f), 3, 0.35f, 0.55f)
+        if (t % 4 == 1 && t < move.hit) {
+            val spot = BossBones.chest(move.boss)
+            add(Ring(8, look, { move.mouth() }, spot.way, 1.5f, 0.2f, 0.2f, 0.8f, warm = 0.6f, cool = 0f))
+        }
+        if (t in move.hit..move.land) {
+            repeat(count(2)) { along(move, random.nextDouble()) }
+            glow(look, move.goal(), 1.2f + 0.03f * (t - move.hit), 3, 0.55f, 0.3f)
+        }
+        if (t in move.land - 14..move.land) CameraShake.kick(move.goal(), 0.5f * (t - move.land + 15) / 15f)
+        if (t == move.land - 6) add(Ring(6, look, { move.goal() }, Vec3(0.0, 1.0, 0.0), 5f, 0.3f, 0.7f, 1f, warm = 0f, cool = 0.6f))
+        if (t == move.land) {
+            impact(move, 1.4f)
+            repeat(count(30)) { chip(move.goal(), 0.28, LOOKS.getValue("gem")) }
+        }
+    }
+
+    /** Кристаллы и нити рисует [GemsShape]. */
+    private fun gems(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) gems[move] = GemsShape(move.boss, move.target, move.hit, move.land).also(SolidEffects::add)
+        val shape = gems[move] ?: return
+        for (i in GuardianPoses.GEMS.indices) {
+            val leave = Math.ceil(GuardianPoses.launch(i, move.hit.toDouble())).toInt()
+            if (t in 2 until leave && random.nextInt(3) == 0) bit(look, shape.at(i, t.toDouble(), 1f).add(direction().scale(0.25)), Vec3(0.0, 0.03, 0.0), 0.16f, 10)
+            if (t == leave) flash(look, shape.at(i, t.toDouble(), 1f), 0.55f)
+            if (t in leave..leave + GemsShape.FLIGHT) repeat(count(2)) { glow(look, shape.at(i, t - random.nextDouble(), 1f), 0.4f, 9, 0.3f, 0.6f) }
+            if (t == leave + GemsShape.FLIGHT) {
+                flash(look, shape.at(i, t.toDouble(), 1f), 0.8f)
+                CameraShake.kick(move.goal(), 0.8f)
+                repeat(count(9)) { bit(look, shape.at(i, t.toDouble(), 1f), direction().scale(0.18), 0.24f, 14) }
+            }
+        }
+        if (t == move.land) {
+            impact(move, 1.4f)
+            repeat(count(34)) { bit(look, move.goal(), direction().scale(0.4), 0.34f, 24) }
+        }
+    }
+
+    private val freezes = java.util.WeakHashMap<Move, FreezeShape>()
+    private val tides = java.util.WeakHashMap<Move, TideShape>()
+    private val gems = java.util.WeakHashMap<Move, GemsShape>()
     private val holes = java.util.WeakHashMap<Move, HoleShape>()
     private val skulls = java.util.WeakHashMap<Move, SkullShape>()
     private val roots = java.util.WeakHashMap<Move, RootsShape>()
@@ -993,6 +1108,7 @@ object MoveEffects {
         val look = move.look
         val at = move.goal()
         flash(look, at, 1.9f * power)
+        CameraShake.kick(at, 2.6f * power)
         // Кольцо лицом к игроку
         add(Ring(10, look, { at }, Minecraft.getInstance().gameRenderer.mainCamera.position.subtract(at), 0.3f, 2.8f * power, 0.55f, 1f, 0.02f, 0f, 0.7f))
         val ground = Vec3(at.x, move.target.y + 0.15, at.z)

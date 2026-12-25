@@ -69,13 +69,19 @@ object BossAttacks {
         else -> style
     }
 
+    /** Древний страж бьёт глазом и шипами. */
+    private val GUARDIAN = mapOf(
+        MoveStyle.BEAM to MoveStyle.FREEZE, MoveStyle.SURF to MoveStyle.TIDE,
+        MoveStyle.PSYCHIC to MoveStyle.CAGE, MoveStyle.SHARDS to MoveStyle.GEMS
+    )
+
     /** Чем бьёт атака, видно и игроку без этого мода на клиенте: ему сервер шлёт обычные частицы. */
     private val PARTICLES = mapOf(
         "ghost" to ParticleTypes.WITCH, "dark" to ParticleTypes.SMOKE, "poison" to ParticleTypes.ITEM_SLIME,
         "fighting" to ParticleTypes.END_ROD, "ice" to ParticleTypes.SNOWFLAKE, "water" to ParticleTypes.SPLASH,
         "psychic" to ParticleTypes.WITCH, "rock" to ParticleTypes.CRIT, "steel" to ParticleTypes.FIREWORK,
         "dragon" to ParticleTypes.DRAGON_BREATH, "fire" to ParticleTypes.FLAME, "electric" to ParticleTypes.ELECTRIC_SPARK,
-        "grass" to ParticleTypes.HAPPY_VILLAGER, "sculk" to ParticleTypes.SCULK_SOUL, "soul" to ParticleTypes.SOUL_FIRE_FLAME
+        "grass" to ParticleTypes.HAPPY_VILLAGER, "sculk" to ParticleTypes.SCULK_SOUL, "soul" to ParticleTypes.SOUL_FIRE_FLAME, "gem" to ParticleTypes.CRIT
     )
 
     /** Кусок земли: летит по [path] (номер тика жизни -> место), крутится и исчезает через [life] тиков. */
@@ -118,6 +124,10 @@ object BossAttacks {
         battle.dispatchToFront { UntilDispatch { landed() || battle.ended } }
     }
 
+    /** Свой эффект Cobblemon поверх нашей атаки не нужен: он чужой по виду и задерживает урон. */
+    @JvmStatic
+    fun drawsOwnEffect(user: BattlePokemon): Boolean = user.actor is BossBattleActor && BossesConfig.BATTLE_ANIMATIONS.get()
+
     /** Показывает атаку [move]; возвращает проверку «удар уже достиг цели». */
     fun show(player: ServerPlayer, boss: LivingEntity, target: Entity, move: MoveTemplate): () -> Boolean {
         val show = start(player, boss, target, move)
@@ -134,11 +144,13 @@ object BossAttacks {
             when (boss) {
                 is Warden -> WARDEN[it] ?: it
                 is WitherBoss -> wither(it, type)
+                is ElderGuardian -> GUARDIAN[it] ?: it
                 else -> it
             }
         }
         val look = if (boss is Warden && (style in WARDEN.values || type in setOf("normal", "dark"))) "sculk"
-            else if (style == MoveStyle.SPHERE) "soul" else if (style == MoveStyle.CROWN) "dark" else type
+            else if (style == MoveStyle.SPHERE) "soul" else if (style == MoveStyle.CROWN) "dark"
+            else if (style == MoveStyle.GEMS) "gem" else type
         val pose = when {
             style == MoveStyle.AURA -> BossPose.AURA
             style == MoveStyle.JAWS -> BossPose.LUNGE
@@ -152,7 +164,10 @@ object BossAttacks {
             style == MoveStyle.ROOTS -> BossPose.UPROOT
             style == MoveStyle.SPHERE -> BossPose.WEAVE
             style == MoveStyle.CROWN -> BossPose.CROWN
-            boss is ElderGuardian && style == MoveStyle.BEAM -> BossPose.LONG_SHOOT
+            style == MoveStyle.FREEZE -> BossPose.FREEZE
+            style == MoveStyle.TIDE -> BossPose.TIDE
+            style == MoveStyle.CAGE -> BossPose.GAZE
+            style == MoveStyle.GEMS -> BossPose.VOLLEY
             else -> BossPose.SHOOT
         }
         val show = Show(player.serverLevel(), player, boss, target, style, look, pose)
@@ -162,9 +177,9 @@ object BossAttacks {
         if (pose == BossPose.SONIC) show.level.broadcastEntityEvent(boss, 62.toByte())
         sendPose(boss, target, pose)
         send(boss, BossMovePayload(boss.id, target.id, style.ordinal, look, pose.hitTick))
-        if (boss is ElderGuardian && pose == BossPose.LONG_SHOOT) {
+        // Игроку без этого мода на клиенте остаётся ванильный луч
+        if (boss is ElderGuardian && pose == BossPose.FREEZE && !Platform.get().canSend(player, BossMovePayload.TYPE)) {
             (boss as GuardianInvoker).`bossesmod$setBeamTarget`(target.id)
-            sound(show, boss.position(), SoundEvents.GUARDIAN_ATTACK, 2f, 0.8f)
         }
         return show
     }
@@ -368,6 +383,33 @@ object BossAttacks {
                 if (t == 2) sound(show, mouth, SoundEvents.RESPAWN_ANCHOR_CHARGE, 2f, 0.5f)
                 if (t == hit) sound(show, mouth, SoundEvents.WITHER_AMBIENT, 2f, 0.5f)
             }
+            MoveStyle.FREEZE -> {
+                if (t == 1) sound(show, mouth, SoundEvents.GUARDIAN_ATTACK, 2f, 1.4f)
+                if (t == hit) sound(show, mouth, SoundEvents.WARDEN_SONIC_BOOM, 1f, 1.8f)
+                if (t in 4..18 && t % 5 == 0) sound(show, mouth, SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.5f + t * 0.05f)
+                if (t in hit + 3..hit + 24 && t % 4 == 0) sound(show, goal(show), SoundEvents.POWDER_SNOW_STEP, 3f, 0.6f + (t - hit) * 0.03f)
+                // Лёд трещит в тишине
+                if (t == show.land - 12 || t == show.land - 7 || t == show.land - 3) sound(show, goal(show), SoundEvents.GLASS_HIT, 3f, 0.6f)
+                if (t == show.land) sound(show, goal(show), SoundEvents.GLASS_BREAK, 3f, 0.7f)
+            }
+            MoveStyle.TIDE -> {
+                if (t == 2) sound(show, mouth, SoundEvents.ELDER_GUARDIAN_FLOP, 2f, 0.7f)
+                if (t in 4..show.land - 8 && t % 6 == 0) sound(show, mouth, SoundEvents.PLAYER_SPLASH, 2f, 0.7f)
+                if (t == hit) sound(show, mouth, SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 3f, 0.5f)
+                if (t == show.land) sound(show, goal(show), SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 3f, 0.8f)
+            }
+            MoveStyle.CAGE -> {
+                if (t == 1) sound(show, mouth, SoundEvents.ELDER_GUARDIAN_AMBIENT, 2f, 0.6f)
+                if (t in hit..hit + 24 && t % 4 == 0) sound(show, goal(show), SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.5f + (t - hit) * 0.04f)
+                if (t == show.land - 4) sound(show, goal(show), SoundEvents.EVOKER_FANGS_ATTACK, 2f, 0.6f)
+                if (t == show.land) sound(show, goal(show), SoundEvents.ELDER_GUARDIAN_CURSE, 0.6f, 1.6f)
+            }
+            MoveStyle.GEMS -> {
+                if (t in 2..18 && t % 4 == 0) sound(show, mouth, SoundEvents.AMETHYST_CLUSTER_PLACE, 3f, 0.6f + t * 0.04f)
+                if (t in hit..hit + 21 && (t - hit) % 3 == 0) sound(show, mouth, SoundEvents.TRIDENT_THROW.value(), 1f, 1.5f)
+                if (t in hit + 8..hit + 29 && (t - hit - 8) % 3 == 0) sound(show, goal(show), SoundEvents.AMETHYST_BLOCK_HIT, 3f, 0.8f + (t - hit) * 0.02f)
+                if (t == show.land) sound(show, goal(show), SoundEvents.AMETHYST_CLUSTER_BREAK, 3f, 0.6f)
+            }
             MoveStyle.QUAKE -> {
                 if (t == hit) stomp(show)
                 if (t in hit..hit + 14) quake(show, 1.5 + (t - hit) * MoveStyle.QUAKE_SPEED)
@@ -383,7 +425,7 @@ object BossAttacks {
         }
         if (t == 1 && show.style in CHARGED) sound(show, mouth, SoundEvents.RESPAWN_ANCHOR_CHARGE, 1.4f, 0.7f)
         if (t == show.land) impact(show)
-        if (t == hit + 6 && show.boss is ElderGuardian) (show.boss as GuardianInvoker).`bossesmod$setBeamTarget`(0)
+        if (t == show.land + 2 && show.boss is ElderGuardian) (show.boss as GuardianInvoker).`bossesmod$setBeamTarget`(0)
     }
 
     private val CHARGED = setOf(MoveStyle.BALL, MoveStyle.BEAM, MoveStyle.BREATH, MoveStyle.RINGS)

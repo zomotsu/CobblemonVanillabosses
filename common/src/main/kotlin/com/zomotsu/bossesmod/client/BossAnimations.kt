@@ -41,7 +41,7 @@ object BossAnimations {
         if (pose != BossPose.HURT || current == null || boss.tickCount - current.start >= current.pose.length) {
             playing[payload.boss] = Playing(pose, payload.target, boss.tickCount)
         }
-        if (pose != BossPose.HURT && pose != BossPose.ROAR && boss is ElderGuardian) BubbleScene.ripple(boss.position(), pose.hitTick + 4)
+        if (pose != BossPose.HURT && pose != BossPose.ROAR && boss is ElderGuardian) BubbleScene.ripple(boss.position(), if (pose >= BossPose.FREEZE) GuardianPoses.land(pose).toInt() else pose.hitTick + 4)
         if (pose == BossPose.HURT) {
             boss.hurtDuration = 10
             boss.hurtTime = 10
@@ -140,13 +140,11 @@ object BossAnimations {
                 motion.roll += shake * 4 * sin(t * 2.6)
                 if (entity !is Warden) motion.up += 0.9 * rise * big
             }
-            BossPose.SHOOT, BossPose.LONG_SHOOT -> {
+            BossPose.SHOOT -> {
                 val charge = smooth(0.0, hit - 4, t) * (1 - smooth(hit - 1.5, hit + 1, t))
                 val recoil = kick(t - hit, 5.0)
-                // У Вардена и стража в долгом выстреле работает ванильная анимация, тело только помогает
-                val part = if (pose == BossPose.LONG_SHOOT) 0.5 else 1.0
-                motion.forward += (-0.8 * charge + 1.3 * recoil) * big * part
-                motion.pitch += (-20 * charge + 24 * recoil) * part
+                motion.forward += (-0.8 * charge + 1.3 * recoil) * big
+                motion.pitch += -20 * charge + 24 * recoil
                 motion.stretch *= 1 - 0.1 * charge + 0.12 * recoil
                 motion.roll += charge * charge * 2.2 * sin(t * 3.1)
             }
@@ -221,6 +219,43 @@ object BossAnimations {
                 motion.up += 0.6 * rise - 0.35 * beat
                 motion.pitch += -8 * rise * (1 - smooth(hit - 3, hit, t)) + 8 * beat
                 motion.size *= 1 + 0.12 * smooth(hit - 2, hit + 2, t) * (1 - smooth(end - 10, end, t))
+            }
+            // Шипы, глаз и хвост двигает GuardianPoses
+            BossPose.FREEZE -> {
+                val charge = smooth(0.0, hit - 4, t) * (1 - smooth(hit - 2, hit, t))
+                val fire = smooth(hit - 2, hit + 1, t) * (1 - smooth(hit + 24, hit + 32, t))
+                motion.forward += -0.8 * charge - 0.7 * fire + 0.9 * kick(t - GuardianPoses.land(pose), 5.0)
+                motion.pitch += -20 * charge + 6 * fire + 14 * kick(t - GuardianPoses.land(pose), 5.0)
+                motion.stretch *= 1 - 0.1 * charge
+                motion.roll += fire * 1.6 * sin(t * 3.3)
+            }
+            BossPose.TIDE -> {
+                val land = GuardianPoses.land(pose)
+                val rise = smooth(0.0, 14.0, t) * (1 - smooth(hit + 6, hit + 12, t))
+                val slam = smooth(hit + 6, hit + 12, t) * (1 - smooth(land, end, t))
+                motion.up += 1.5 * rise
+                motion.roll += 720 * smooth(1.0, hit + 8, t)
+                motion.pitch += -18 * rise + 24 * slam
+                motion.forward += -0.5 * rise + 0.9 * slam
+                motion.stretch *= 1 - 0.22 * kick(t - hit - 11, 4.0)
+            }
+            BossPose.GAZE -> {
+                val land = GuardianPoses.land(pose)
+                val stare = smooth(0.0, hit, t) * (1 - smooth(land + 4, end, t))
+                val snap = kick(t - land, 5.0)
+                motion.forward += 0.7 * stare - 0.7 * snap
+                motion.roll += 14 * stare * (1 - smooth(land - 4, land, t)) + 2.0 * smooth(land - 18, land - 2, t) * (1 - smooth(land - 1, land + 1, t)) * sin(t * 3.0)
+                motion.size *= 1 - 0.05 * stare + 0.14 * snap
+            }
+            BossPose.VOLLEY -> {
+                val ready = smooth(0.0, 16.0, t) * (1 - smooth(GuardianPoses.land(pose), end, t))
+                motion.up += 0.6 * ready
+                motion.pitch += -8 * ready * (1 - smooth(hit - 2, hit + 2, t))
+                for (i in GuardianPoses.GEMS.indices) {
+                    val recoil = kick(t - GuardianPoses.launch(i, hit), 2.0)
+                    motion.forward -= 0.4 * recoil
+                    motion.roll += (if (i % 2 == 0) 9 else -9) * recoil
+                }
             }
             BossPose.SONIC -> if (entity is Warden) sonicBoom(entity, t)
             BossPose.HURT -> {

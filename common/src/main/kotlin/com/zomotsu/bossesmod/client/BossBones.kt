@@ -6,6 +6,7 @@ import net.minecraft.client.model.geom.ModelPart
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.boss.wither.WitherBoss
+import net.minecraft.world.entity.monster.ElderGuardian
 import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.phys.Vec3
 import com.mojang.blaze3d.vertex.PoseStack
@@ -21,7 +22,7 @@ object BossBones {
     /** Точка на теле и куда она смотрит. */
     class Spot(val at: Vec3, val way: Vec3)
 
-    /** Точки относительно ног босса: у Вардена грудь и кулаки, у Иссушителя рёбра и пасти (средняя, правая, левая). */
+    /** Точки относительно ног босса: у Вардена грудь и кулаки, у Иссушителя рёбра и пасти (средняя, правая, левая), у стража глаз и концы шипов. */
     private class Seen(val spots: List<Spot>, val tick: Int)
 
     private val seen = HashMap<Int, Seen>()
@@ -44,6 +45,8 @@ object BossBones {
             current?.let { (pose, t) -> WardenPoses.apply(root, pose, t) }
         } else if (entity is WitherBoss && WitherPoses.fits(root)) {
             WitherPoses.apply(root, current?.first, current?.second ?: 0.0)
+        } else if (entity is ElderGuardian && GuardianPoses.fits(root)) {
+            GuardianPoses.apply(root, current?.first, current?.second ?: 0.0)
         }
     }
 
@@ -58,12 +61,12 @@ object BossBones {
         val root = (model as? HierarchicalModel<*>)?.root() ?: return
         val home = Matrix4f(base).invert()
         /** Точка [x], [y], [z] (в пикселях модели) на части, до которой ведёт [path]. */
-        fun spot(path: List<ModelPart>, x: Float, y: Float, z: Float): Spot {
+        fun spot(path: List<ModelPart>, x: Float, y: Float, z: Float, way: Vector3f = Vector3f(0f, 0f, -1f)): Spot {
             poseStack.pushPose()
             path.forEach { it.translateAndRotate(poseStack) }
             val matrix = Matrix4f(home).mul(poseStack.last().pose())
             poseStack.popPose()
-            return Spot(Vec3(matrix.transformPosition(Vector3f(x / 16, y / 16, z / 16))), Vec3(matrix.transformDirection(Vector3f(0f, 0f, -1f)).normalize()))
+            return Spot(Vec3(matrix.transformPosition(Vector3f(x / 16, y / 16, z / 16))), Vec3(matrix.transformDirection(Vector3f(way)).normalize()))
         }
         val body = if (entity is Warden) wardenBody(root) else null
         val spots = when {
@@ -76,6 +79,15 @@ object BossBones {
                 spot(listOf(root, root.getChild("ribcage")), 1.5f, 5f, -2f), spot(listOf(root, root.getChild("center_head")), 0f, 1f, -5f),
                 spot(listOf(root, root.getChild("right_head")), -1f, 0f, -5f), spot(listOf(root, root.getChild("left_head")), -1f, 0f, -5f)
             )
+            entity is ElderGuardian && GuardianPoses.fits(root) -> {
+                val head = root.getChild("head")
+                val eye = head.getChild("eye")
+                listOf(spot(listOf(root, head), eye.x, 16f, -9.5f)) + (0 until 12).map { i ->
+                    val spike = head.getChild("spike$i")
+                    val way = GuardianPoses.way(i)
+                    spot(listOf(root, head), spike.x + way.x * 4.5f, spike.y + way.y * 4.5f, spike.z + way.z * 4.5f, way)
+                }
+            }
             else -> return
         }
         if (spots.any { !it.at.length().isFinite() || !it.way.length().isFinite() }) return
@@ -100,7 +112,17 @@ object BossBones {
         return listOf(0.0, 1.1, -1.1).map { Spot(boss.position().add(way.scale(0.6)).add(-way.z * it, if (it == 0.0) 2.9 else 2.5, way.x * it), way) }
     }
 
-    /** Грудь Вардена или рёбра Иссушителя. */
+    /** Концы двенадцати шипов стража и куда они торчат. */
+    fun spikes(boss: LivingEntity): List<Spot> {
+        fresh(boss, 13)?.let { return it.drop(1) }
+        val turn = Math.toRadians(180.0 - boss.yBodyRot).toFloat()
+        return (0 until 12).map { i ->
+            val way = GuardianPoses.way(i).let { Vec3(-it.x.toDouble(), -it.y.toDouble(), it.z.toDouble()).yRot(turn) }
+            Spot(boss.position().add(0.0, boss.bbHeight / 2.0, 0.0).add(way.scale(1.9)), way)
+        }
+    }
+
+    /** Грудь Вардена, рёбра Иссушителя или глаз стража. */
     fun chest(boss: LivingEntity): Spot {
         seen[boss.id]?.takeIf { boss.tickCount - it.tick in 0..5 }?.spots?.first()?.let { return Spot(boss.position().add(it.at), it.way) }
         // Босс не в кадре: считаем по повороту тела

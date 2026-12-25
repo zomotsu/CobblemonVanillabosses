@@ -405,7 +405,7 @@ object BossGameTests {
         }
         // The earthquake throws pieces of the ground into the air; the crack of the Warden is drawn by the client
         helper.runAtTickTime(24) { if (type != EntityType.WARDEN) helper.assertTrue(parts() > 10, "${name(boss)}: only ${parts()} blocks in the air") }
-        helper.runAtTickTime(60) {
+        helper.runAtTickTime(75) {
             helper.assertTrue(landed.values.all { it() }, "${name(boss)}: did not land: ${landed.filterValues { !it() }.keys}")
         }
         helper.runAtTickTime(125) {

@@ -33,18 +33,18 @@ import kotlin.math.sin
 
 // Геометрия атак Иссушителя: тень, обугленная кость, песок и огонь душ
 
-private fun curve(a: Vec3, b: Vec3, c: Vec3, s: Double): Vec3 = a.scale((1 - s) * (1 - s)).add(b.scale(2 * s * (1 - s))).add(c.scale(s * s))
+internal fun curve(a: Vec3, b: Vec3, c: Vec3, s: Double): Vec3 = a.scale((1 - s) * (1 - s)).add(b.scale(2 * s * (1 - s))).add(c.scale(s * s))
 
-private fun middle(entity: Entity, partial: Float): Vec3 = entity.getPosition(partial).add(0.0, entity.bbHeight / 2.0, 0.0)
+internal fun middle(entity: Entity, partial: Float): Vec3 = entity.getPosition(partial).add(0.0, entity.bbHeight / 2.0, 0.0)
 
 /** Две оси поперёк [way]. */
-private fun frame(way: Vec3): Pair<Vec3, Vec3> {
+internal fun frame(way: Vec3): Pair<Vec3, Vec3> {
     val side = way.cross(if (Math.abs(way.y) > 0.95) Vec3(1.0, 0.0, 0.0) else Vec3(0.0, 1.0, 0.0)).normalize()
     return side to side.cross(way)
 }
 
 /** Лента по точкам [at] от доли [from] до [to]; концы острые. */
-private fun ribbon(pen: Pen, pieces: Int, from: Double, to: Double, width: Double, thick: Double, row: Int, out: (Double) -> Vec3, at: (Double) -> Vec3) {
+internal fun ribbon(pen: Pen, pieces: Int, from: Double, to: Double, width: Double, thick: Double, row: Int, out: (Double) -> Vec3, at: (Double) -> Vec3) {
     for (i in 0 until pieces) {
         val a = (i / pieces.toDouble()).coerceAtLeast(from)
         val b = ((i + 1) / pieces.toDouble()).coerceAtMost(to)
