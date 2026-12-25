@@ -57,6 +57,9 @@ object DragonScene {
 
     private const val DRAGON_DISTANCE = 20.0
 
+    private class Piece(val entity: Entity, val offset: Vec3, val scale: Vec3, val yaw: Float)
+    private const val FALL_TICKS = 34
+
     private enum class Phase { RISING, BATTLE, WAITING, DESCENDING }
 
     private class Scene(
@@ -81,6 +84,10 @@ object DragonScene {
         var ticks = 0
         var root: Entity? = null
         val stones = ArrayList<Entity>()
+        /** Шпили на краях островка: куски снизу вверх. */
+        val spires = ArrayList<ArrayList<Piece>>()
+        val falling = ArrayList<Pair<Int, Entity>>()
+        var clock = 0
         var placed = false
     }
 
@@ -161,6 +168,8 @@ object DragonScene {
                 continue
             }
             scene.ticks++
+            scene.clock++
+            scene.falling.removeIf { (tick, entity) -> (scene.clock >= tick).also { if (it) SceneParts.discard(entity) } }
             when (scene.phase) {
                 Phase.RISING -> rise(scene)
                 Phase.BATTLE -> {
@@ -215,7 +224,22 @@ object DragonScene {
         player.resetFallDistance()
         next(scene, Phase.BATTLE)
         // Если бой не начался, на следующем тике сцена увидит это и опустит игрока
-        BossBattleManager.startBattle(player, dragon, scene.lead, silent = true, scene = false)
+        if (BossBattleManager.startBattle(player, dragon, scene.lead, silent = true, scene = false)) GroundScene.begin(player, dragon)
+    }
+
+    /** Удар дракона сотрясает остров: верхушка одного из шпилей срывается в пустоту. */
+    fun strike(dragon: LivingEntity) {
+        val scene = scenes.values.firstOrNull { it.dragon === dragon && it.phase == Phase.BATTLE } ?: return
+        val random = scene.level.random
+        val spire = scene.spires.filter { it.size > 2 }.let { if (it.isEmpty()) return else it[random.nextInt(it.size)] }
+        // Кристалл и его сердцевина летят вместе с верхним камнем
+        repeat(if (spire.size > 4) 3 else 1) {
+            val piece = spire.removeAt(spire.size - 1)
+            val out = Vec3(piece.offset.x, 0.0, piece.offset.z).normalize().scale(4.0 + random.nextDouble() * 2)
+            SceneParts.morph(piece.entity, piece.offset.add(out).subtract(0.0, 34.0, 0.0), piece.scale, piece.yaw + 160, FALL_TICKS)
+            scene.falling.add(scene.clock + FALL_TICKS to piece.entity)
+        }
+        scene.level.playSound(null, scene.player.blockPosition(), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.HOSTILE, 2f, 0.5f)
     }
 
     private fun next(scene: Scene, phase: Phase) {
@@ -257,10 +281,11 @@ object DragonScene {
 
     /** Обсидиановые шпили с кристаллами по краям островка и обломки, летящие рядом. Они едут вместе с ним. */
     private fun decorate(scene: Scene, root: Entity, at: Vec3) {
-        fun part(block: Block, offset: Vec3, scale: Vec3, yaw: Float, glow: Boolean) {
-            SceneParts.spawn(
-                scene.level, at, block.defaultBlockState(), offset.subtract(0.0, ROOT_HEIGHT, 0.0), scale, yaw, glideTicks = 3, glow = glow
-            )?.startRiding(root, true)
+        fun part(block: Block, offset: Vec3, scale: Vec3, yaw: Float, glow: Boolean, spire: ArrayList<Piece>? = null) {
+            val place = offset.subtract(0.0, ROOT_HEIGHT, 0.0)
+            val entity = SceneParts.spawn(scene.level, at, block.defaultBlockState(), place, scale, yaw, glideTicks = 3, glow = glow) ?: return
+            entity.startRiding(root, true)
+            spire?.add(Piece(entity, place, scale, yaw))
         }
         val forward = scene.forward
         val side = Vec3(forward.z, 0.0, -forward.x)
@@ -272,15 +297,17 @@ object DragonScene {
             val (along, right) = spire
             val height = 3 + (i * 2 + (hand + 1) / 2) % 3
             var top = -1.5
+            val pieces = ArrayList<Piece>()
+            scene.spires.add(pieces)
             for (h in 0 until height) {
                 val width = 1.5 - h * 0.2
                 // Снизу чёрные, к кристаллу светлее
                 val block = when (height - h) { 1 -> Blocks.AMETHYST_BLOCK; 2 -> Blocks.CRYING_OBSIDIAN; else -> Blocks.OBSIDIAN }
-                part(block, at(along, right * hand, top), Vec3(width, 1.5, width), i * 25f + h * 12, false)
+                part(block, at(along, right * hand, top), Vec3(width, 1.5, width), i * 25f + h * 12, false, pieces)
                 top += 1.5
             }
-            part(Blocks.MAGENTA_STAINED_GLASS, at(along, right * hand, top + 0.5), Vec3(1.1, 1.1, 1.1), 45f, true)
-            part(Blocks.PEARLESCENT_FROGLIGHT, at(along, right * hand, top + 0.8), Vec3(0.5, 0.5, 0.5), 20f, true)
+            part(Blocks.MAGENTA_STAINED_GLASS, at(along, right * hand, top + 0.5), Vec3(1.1, 1.1, 1.1), 45f, true, pieces)
+            part(Blocks.PEARLESCENT_FROGLIGHT, at(along, right * hand, top + 0.8), Vec3(0.5, 0.5, 0.5), 20f, true, pieces)
         }
         for (i in 0 until 6) {
             // Не ставим прямо перед драконом и за спиной игрока
@@ -355,6 +382,8 @@ object DragonScene {
         val root = scene.root ?: return
         scene.root = null
         scene.stones.clear()
+        scene.spires.clear()
+        scene.falling.clear()
         root.passengers.toList().forEach { if (it is ServerPlayer) it.stopRiding() else SceneParts.discard(it) }
         SceneParts.discard(root)
     }

@@ -12,6 +12,7 @@ import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon
 import net.minecraft.world.entity.boss.wither.WitherBoss
 import net.minecraft.world.entity.monster.ElderGuardian
 import net.minecraft.world.entity.monster.warden.Warden
@@ -35,19 +36,28 @@ object GroundScene {
     private const val WAVE_EVERY = 70
 
     /** Переходы цвета, от светлого к тёмному. */
+    private val SOUL_WAVE = listOf(Blocks.BLUE_ICE, Blocks.WARPED_WART_BLOCK, Blocks.CYAN_TERRACOTTA)
+    private val VOID_WAVE = listOf(Blocks.PEARLESCENT_FROGLIGHT, Blocks.AMETHYST_BLOCK, Blocks.PURPUR_BLOCK)
     private val WAVE = listOf(Blocks.OXIDIZED_COPPER, Blocks.WARPED_WART_BLOCK, Blocks.DARK_PRISMARINE)
     private val PORTAL = listOf(
         Blocks.DIAMOND_BLOCK, Blocks.OXIDIZED_COPPER, Blocks.CYAN_CONCRETE, Blocks.WARPED_WART_BLOCK, Blocks.DARK_PRISMARINE, Blocks.SCULK
     )
     /** Трещина от белого каления до тёмной. */
     private val CRACK = listOf(Blocks.DIAMOND_BLOCK, Blocks.OXIDIZED_COPPER, Blocks.CYAN_CONCRETE, Blocks.WARPED_WART_BLOCK, Blocks.DARK_PRISMARINE)
+    private val SOUL_CRACK = listOf(Blocks.PACKED_ICE, Blocks.BLUE_ICE, Blocks.WARPED_WART_BLOCK, Blocks.WARPED_WART_BLOCK, Blocks.CYAN_TERRACOTTA)
+    private val VOID_CRACK = listOf(Blocks.PEARLESCENT_FROGLIGHT, Blocks.PEARLESCENT_FROGLIGHT, Blocks.AMETHYST_BLOCK, Blocks.AMETHYST_BLOCK, Blocks.CRYING_OBSIDIAN)
     private const val FALL_TICKS = 9
+    private val DEAD = mapOf(
+        Blocks.TUBE_CORAL_BLOCK to Blocks.DEAD_TUBE_CORAL_BLOCK, Blocks.BRAIN_CORAL_BLOCK to Blocks.DEAD_BRAIN_CORAL_BLOCK,
+        Blocks.BUBBLE_CORAL_BLOCK to Blocks.DEAD_BUBBLE_CORAL_BLOCK, Blocks.FIRE_CORAL_BLOCK to Blocks.DEAD_FIRE_CORAL_BLOCK,
+        Blocks.HORN_CORAL_BLOCK to Blocks.DEAD_HORN_CORAL_BLOCK
+    )
     private val SEA = listOf(Blocks.SEA_LANTERN, Blocks.DIAMOND_BLOCK, Blocks.PRISMARINE_BRICKS, Blocks.PRISMARINE, Blocks.DARK_PRISMARINE)
 
     /** Часть декорации: появляется через [delay] тиков и вырастает из земли. [drift] — потом парит и медленно крутится. */
     private class Part(
         val delay: Int, var state: BlockState, val foot: Vec3, var offset: Vec3, val scale: Vec3, var yaw: Float,
-        val glow: Boolean = false, val drift: Boolean = false, val live: ((Int) -> Block?)? = null
+        var glow: Boolean = false, val drift: Boolean = false, val live: ((Int) -> Block?)? = null
     ) {
         var entity: Entity? = null
         /** Плита пола выпрыгивает столбиком высотой [rise] на тике [hop]. */
@@ -84,8 +94,21 @@ object GroundScene {
         var endingFor = -1
     }
 
-    /** Логово Вардена живёт вместе с боем: пол, рёбра (от основания к концу) и то, что ещё падает. */
-    private class Lair(val boss: Warden, val forward: Vec3) {
+    /** Арена живёт вместе с боем: пол, столбы и рёбра (от основания к концу), языки пламени и то, что ещё падает. */
+    private class Lair(val boss: LivingEntity, val forward: Vec3) {
+        val wave = when (boss) { is WitherBoss -> SOUL_WAVE; is EnderDragon -> VOID_WAVE; else -> WAVE }
+        val crack = when (boss) { is WitherBoss -> SOUL_CRACK; is EnderDragon -> VOID_CRACK; else -> CRACK }
+        /** Чем остаётся треснувшая плита. */
+        val scars = when (boss) {
+            is WitherBoss -> listOf(Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS, Blocks.COAL_BLOCK)
+            is EnderDragon -> listOf(Blocks.CRYING_OBSIDIAN, Blocks.OBSIDIAN)
+            else -> listOf(Blocks.CRACKED_DEEPSLATE_TILES, Blocks.CRACKED_DEEPSLATE_BRICKS)
+        }
+        /** Под водой обломки тонут медленно. */
+        val fall = if (boss is ElderGuardian) 26 else FALL_TICKS
+        val flames = ArrayList<Part>()
+        val corals = ArrayList<Part>()
+        val lamps = ArrayList<Part>()
         val floor = ArrayList<Part>()
         val ribs = ArrayList<List<Part>>()
         val falling = ArrayList<Pair<Int, Part>>()
@@ -98,6 +121,12 @@ object GroundScene {
     /** Сколько тиков между ударами сердца: чем меньше здоровья у босса, тем чаще. Клиент считает так же. */
     fun heartbeat(boss: LivingEntity): Int = when (stage(boss)) { 0 -> WAVE_EVERY; 1 -> 54; 2 -> 40; else -> 28 }
 
+    /** Бьёт ли в этот удар сердца молния; сервер и клиент считают одинаково. */
+    fun storm(boss: LivingEntity): Boolean {
+        val beat = boss.level().gameTime / heartbeat(boss)
+        return Math.floorMod(beat * 73428767L xor beat * 912931L, 5L) < 2
+    }
+
     private fun stage(boss: LivingEntity): Int {
         val left = boss.health / boss.maxHealth
         return if (left > 0.75f) 0 else if (left > 0.5f) 1 else if (left > 0.25f) 2 else 3
@@ -109,10 +138,19 @@ object GroundScene {
         val center = player.position().lerp(boss.position(), 0.5)
         val line = boss.position().subtract(player.position()).multiply(1.0, 0.0, 1.0)
         val forward = if (line.length() < 0.5) Vec3.directionFromRotation(0f, player.yRot) else line.normalize()
-        val pulses = Pulses(boss.position())
+        var pulses = Pulses(boss.position())
         val scene = when (boss) {
-            is WitherBoss -> Scene(level, player, center, witherParts(level, boss, center, forward, player), ParticleTypes.SOUL_FIRE_FLAME, pulses)
-            is ElderGuardian -> Scene(level, player, center, guardianParts(level, boss, center, forward), ParticleTypes.BUBBLE, pulses)
+            is WitherBoss -> Lair(boss, forward).let { lair ->
+                Scene(level, player, center, witherParts(level, boss, center, forward, player, pulses, lair), ParticleTypes.SOUL_FIRE_FLAME, pulses, lair)
+            }
+            is ElderGuardian -> Lair(boss, forward).let { lair ->
+                Scene(level, player, center, guardianParts(level, boss, center, forward, pulses, lair), ParticleTypes.BUBBLE, pulses, lair)
+            }
+            // Остров и шпили ставит DragonScene; здесь только живой пол
+            is EnderDragon -> Lair(boss, forward).let { lair ->
+                val middle = player.position().add(forward.scale(3.5))
+                Scene(level, player, middle, dragonParts(level, middle, player, Pulses(player.position().add(forward.scale(12.0))).also { pulses = it }, lair), ParticleTypes.PORTAL, pulses, lair)
+            }
             is Warden -> Lair(boss, forward).let { lair ->
                 Scene(level, player, center, wardenParts(level, boss, center, forward, player, pulses, lair), ParticleTypes.SCULK_SOUL, pulses, lair)
             }
@@ -123,6 +161,7 @@ object GroundScene {
         val sound = when (boss) {
             is Warden -> SoundEvents.SCULK_CATALYST_BLOOM
             is ElderGuardian -> SoundEvents.CONDUIT_ACTIVATE
+            is EnderDragon -> SoundEvents.AMETHYST_BLOCK_RESONATE
             else -> SoundEvents.SOUL_ESCAPE.value()
         }
         level.playSound(null, BlockPos.containing(center), sound, SoundSource.HOSTILE, 2f, 0.7f)
@@ -131,8 +170,9 @@ object GroundScene {
 
     private fun paint(scene: Scene, part: Part) {
         val live = part.live ?: return
+        val lair = scene.lair
         val entity = part.entity ?: return
-        val lit = crack(scene.ticks - part.cracked) ?: live(scene.ticks)
+        val lit = crack(lair, scene.ticks - part.cracked) ?: live(scene.ticks)
         if (lit === part.painted) return
         part.painted = lit
         SceneParts.paint(entity, lit?.defaultBlockState() ?: part.state, lit != null || part.glow)
@@ -189,10 +229,10 @@ object GroundScene {
         }
     }
 
-    // ---- Логово Вардена отвечает на бой
+    // ---- Арена отвечает на бой
 
     /** Раскалённая трещина остывает и остаётся треснувшим камнем. */
-    private fun crack(age: Int): Block? = if (age < 0) null else CRACK.getOrNull((age + 5) / 9)
+    private fun crack(lair: Lair?, age: Int): Block? = if (lair == null || age < 0) null else lair.crack.getOrNull((age + 5) / 9)
 
     private fun hop(scene: Scene, part: Part) {
         val entity = part.entity ?: return
@@ -226,10 +266,15 @@ object GroundScene {
             val ray = Math.abs(Math.sin(way * 2.5 + 0.5 * Math.sin(away * 1.7)))
             if (away < 1.3 || ray < 0.13 + 0.35 / away) {
                 part.cracked = now + (away * 0.8).toInt()
-                part.state = (if (part.foot.x.toInt() + part.foot.z.toInt() and 1 == 0) Blocks.CRACKED_DEEPSLATE_TILES else Blocks.CRACKED_DEEPSLATE_BRICKS).defaultBlockState()
+                part.state = lair.scars[part.foot.x.toInt() + part.foot.z.toInt() and 1].defaultBlockState()
             }
         }
-        if (heavy) repeat(2) { breakRib(scene, lair, from) }
+        for (flame in lair.flames) if (now > flame.delay + GROW_TICKS + 3 && flame.scale.y > 0.5) {
+            flame.hop = now + 1 + (flame.foot.add(flame.offset).subtract(from).horizontalDistance() * 0.3).toInt()
+            flame.rise = flame.scale.y * 1.6
+        }
+        if (heavy) repeat(2) { breakRib(scene, lair) }
+        if (boss is EnderDragon) DragonScene.strike(boss)
     }
 
     /** Босса ранили: портал вздрагивает, от ног Вардена бежит лишняя волна. */
@@ -240,28 +285,40 @@ object GroundScene {
         scene.pulses.starts.add(scene.ticks)
     }
 
-    private fun breakRib(scene: Scene, lair: Lair, from: Vec3) {
+    private fun breakRib(scene: Scene, lair: Lair) {
         val random = scene.level.random
         // Обломок не должен упасть игроку на голову
         val ready = lair.ribs.filter { rib ->
             val part = rib.lastOrNull { it.offset.y > 0.01 } ?: return@filter false
             rib.count { it.offset.y > 0.01 } > rib.size - 4 && scene.ticks > part.delay + GROW_TICKS + 3 &&
-                landing(part).distanceToSqr(scene.player.position()) > 16
+                landing(lair, part).distanceToSqr(scene.player.position()) > 16
         }
         if (ready.isEmpty()) return
         val part = ready[random.nextInt(ready.size)].last { it.offset.y > 0.01 }
         val entity = part.entity ?: return
-        val spot = landing(part).subtract(part.foot)
+        // Огонь на верхушке гаснет, а не падает
+        if (part.state.`is`(Blocks.SOUL_FIRE)) {
+            part.offset = Vec3(part.offset.x, 0.0, part.offset.z)
+            lair.flames.remove(part)
+            SceneParts.discard(entity)
+            part.entity = null
+            return
+        }
+        val spot = landing(lair, part).subtract(part.foot)
         part.offset = Vec3(spot.x + random.nextGaussian() * 0.4, 0.0, spot.z + random.nextGaussian() * 0.4)
         part.yaw += 40 + random.nextFloat() * 80
-        SceneParts.morph(entity, part.offset, part.scale, part.yaw, FALL_TICKS)
-        lair.falling.add(scene.ticks + FALL_TICKS to part)
-        val top = part.foot.add(0.0, 7.0, 0.0)
-        scene.level.playSound(null, top.x, top.y, top.z, SoundEvents.BONE_BLOCK_BREAK, SoundSource.HOSTILE, 2f, 0.5f)
+        SceneParts.morph(entity, part.offset, part.scale, part.yaw, lair.fall)
+        lair.falling.add(scene.ticks + lair.fall to part)
+        val top = part.foot.add(0.0, 5.0, 0.0)
+        scene.level.playSound(null, top.x, top.y, top.z, part.state.soundType.breakSound, SoundSource.HOSTILE, 2f, 0.5f)
     }
 
-    /** Концы рёбер висят над боем, поэтому обломок падает ближе к основанию. */
-    private fun landing(part: Part): Vec3 = part.foot.add(part.offset.x * 0.5, 0.0, part.offset.z * 0.5)
+    /** Концы рёбер висят над боем, поэтому обломок падает ближе к основанию; от столба — рядом с ним. */
+    private fun landing(lair: Lair, part: Part): Vec3 {
+        if (lair.boss is Warden) return part.foot.add(part.offset.x * 0.5, 0.0, part.offset.z * 0.5)
+        val angle = part.delay * 2.4
+        return part.foot.add(Math.sin(angle) * 2.0, 0.0, Math.cos(angle) * 2.0)
+    }
 
     private fun live(scene: Scene, lair: Lair) {
         val now = scene.ticks
@@ -269,45 +326,121 @@ object GroundScene {
         val boss = lair.boss
         if (now > 40 && Math.floorMod(level.gameTime, heartbeat(boss).toLong()) == 0L) {
             scene.pulses.starts.add(now)
-            if (lair.stage > 0) level.playSound(null, boss.blockPosition(), SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 0.6f + 0.25f * lair.stage, 0.9f)
+            when (boss) {
+                is Warden -> if (lair.stage > 0) level.playSound(null, boss.blockPosition(), SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 0.6f + 0.25f * lair.stage, 0.9f)
+                // Далёкий гром вслед за молнией на небе
+                is WitherBoss -> if (storm(boss)) level.playSound(null, boss.blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 0.25f + 0.1f * lair.stage, 0.6f)
+                else -> Unit
+            }
         }
         lair.falling.removeIf { (tick, part) ->
             if (now < tick) return@removeIf false
             val at = part.foot.add(part.offset)
             level.sendParticles(BlockParticleOption(ParticleTypes.BLOCK, part.state), at.x, at.y + 0.3, at.z, 24, 0.5, 0.3, 0.5, 0.1)
-            level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, at.x, at.y + 0.2, at.z, 3, 0.4, 0.1, 0.4, 0.01)
-            level.playSound(null, at.x, at.y, at.z, SoundEvents.BONE_BLOCK_FALL, SoundSource.HOSTILE, 2f, 0.6f)
+            level.sendParticles(if (boss is ElderGuardian) ParticleTypes.BUBBLE else ParticleTypes.CAMPFIRE_COSY_SMOKE, at.x, at.y + 0.2, at.z, 3, 0.4, 0.1, 0.4, 0.01)
+            level.playSound(null, at.x, at.y, at.z, part.state.soundType.fallSound, SoundSource.HOSTILE, 2f, 0.6f)
             true
         }
-        // Раненый Варден за один раз поднимает логово на одну ступень
+        // Раненый босс за один раз меняет арену на одну ступень
         if (now > 60 && now > lair.stageAt + 40 && lair.stage < stage(boss)) spread(scene, lair)
     }
 
-    /** Скалк расползается дальше, лезет вверх по рёбрам, из пола встают новые наросты. */
     private fun spread(scene: Scene, lair: Lair) {
-        val stage = ++lair.stage
-        val now = scene.ticks
-        lair.stageAt = now
-        val level = scene.level
-        val parts = scene.parts as MutableList<Part>
-        val y = scene.player.blockY
+        lair.stage++
+        lair.stageAt = scene.ticks
+        scene.pulses.struck = scene.ticks
+        val sound = when (lair.boss) {
+            is WitherBoss -> { burn(scene, lair); SoundEvents.WITHER_AMBIENT }
+            is EnderDragon -> { darken(scene, lair); SoundEvents.ENDER_DRAGON_GROWL }
+            is ElderGuardian -> { fade(scene, lair); SoundEvents.CONDUIT_DEACTIVATE }
+            else -> { overgrow(scene, lair); SoundEvents.WARDEN_ANGRY }
+        }
+        scene.level.playSound(null, lair.boss.blockPosition(), sound, SoundSource.HOSTILE, 2f, 0.7f)
+    }
+
+    /** Новое кольцо плит за краем пола; [blocks] — из чего они. Возвращает их места. */
+    private fun ring(scene: Scene, lair: Lair, blocks: List<Block>): List<Vec3> {
+        val stage = lair.stage
         val from = RADIUS - 1.0 + (stage - 1) * 2.4
         val middle = BlockPos.containing(scene.center)
         val reach = Math.ceil(from + 2.4).toInt()
+        val feet = ArrayList<Vec3>()
+        val taken = lair.floor.mapTo(HashSet()) { it.foot }
         for (dx in -reach..reach) for (dz in -reach..reach) {
             val away = Math.sqrt((dx * dx + dz * dz).toDouble())
             val x = middle.x + dx
             val z = middle.z + dz
             // Жилами, а не сплошным ковром
             if (away < from || away > from + 2.4 || noise(x * 7 + 3, z * 11 + 5) > 0.62 - stage * 0.07) continue
-            val foot = surface(level, x, z, y, 1) ?: continue
-            if (lair.floor.any { it.foot == foot }) continue
-            val part = Part(now + 2 + ((away - from) * 6).toInt() + (noise(z, x) * 8).toInt(), Blocks.SCULK.defaultBlockState(), foot, Vec3.ZERO, Vec3(1.0, 0.03, 1.0), 0f, live = { ticks ->
-                WAVE.getOrNull(scene.pulses.at(foot.subtract(scene.pulses.from).horizontalDistance(), ticks))
+            val foot = surface(scene.level, x, z, scene.player.blockY, 1) ?: continue
+            if (!taken.add(foot)) continue
+            val block = blocks[(noise(z, x) * blocks.size).toInt()]
+            val far = foot.subtract(scene.pulses.from).horizontalDistance()
+            val part = Part(scene.ticks + 2 + ((away - from) * 6).toInt() + (noise(z, x) * 8).toInt(), block.defaultBlockState(), foot, Vec3.ZERO, Vec3(1.0, 0.03, 1.0), 0f, live = { ticks ->
+                lair.wave.getOrNull(scene.pulses.at(far, ticks))
             })
-            parts.add(part)
+            (scene.parts as MutableList<Part>).add(part)
             lair.floor.add(part)
+            feet.add(foot)
         }
+        return feet
+    }
+
+    /** Меняет вид декорации на ходу. */
+    private fun turn(part: Part, block: Block, glow: Boolean = false) {
+        part.state = block.defaultBlockState()
+        part.glow = glow
+        part.painted = null
+        part.entity?.let { SceneParts.paint(it, part.state, glow) }
+    }
+
+    /** Земля вокруг Иссушителя выгорает: пепел расползается, на нём занимается огонь душ. */
+    private fun burn(scene: Scene, lair: Lair) {
+        ring(scene, lair, listOf(Blocks.COAL_BLOCK, Blocks.SOUL_SOIL, Blocks.BLACK_CONCRETE_POWDER))
+        val stage = lair.stage
+        for (part in lair.floor) if (part.state.`is`(Blocks.SOUL_SAND) || part.state.`is`(Blocks.SOUL_SOIL) || part.state.`is`(Blocks.COARSE_DIRT)) {
+            if (noise(part.foot.x.toInt() * 5 + stage, part.foot.z.toInt() * 3) < 0.33) turn(part, if (stage % 2 == 0) Blocks.COAL_BLOCK else Blocks.BLACK_CONCRETE_POWDER)
+        }
+        val count = 4 + stage * 2
+        for (i in 0 until count) {
+            val angle = 2 * Math.PI * i / count + stage * 0.7
+            val away = 6.0 + i * 3 % 4 + stage
+            val foot = foot(scene.level, scene.center.add(Math.sin(angle) * away, 0.0, Math.cos(angle) * away), scene.player.blockY, 2) ?: continue
+            if (foot.distanceToSqr(scene.player.position()) < 12 || foot.distanceToSqr(lair.boss.position()) < 9) continue
+            val size = 0.9 + i % 3 * 0.35
+            val flame = Part(scene.ticks + 4 + i * 3, Blocks.SOUL_FIRE.defaultBlockState(), foot, Vec3.ZERO, Vec3(size, size * 1.2, size), i * 40f, glow = true)
+            (scene.parts as MutableList<Part>).add(flame)
+            lair.flames.add(flame)
+        }
+    }
+
+    /** Остров чернеет от края к середине: камень Края становится обсидианом. */
+    private fun darken(scene: Scene, lair: Lair) {
+        val edge = 9.5 - lair.stage * 2.2
+        for (part in lair.floor) {
+            if (!part.state.`is`(Blocks.END_STONE)) continue
+            val x = part.foot.x.toInt()
+            val z = part.foot.z.toInt()
+            val away = part.foot.subtract(scene.center).horizontalDistance() + noise(x, z) * 2.5
+            if (away > edge) turn(part, if (noise(z * 3, x * 7) < 0.25) Blocks.CRYING_OBSIDIAN else Blocks.OBSIDIAN)
+        }
+    }
+
+    /** Храм гаснет: фонари тухнут один за другим, кораллы бледнеют. */
+    private fun fade(scene: Scene, lair: Lair) {
+        for ((i, lamp) in lair.lamps.withIndex()) if (i % 4 == lair.stage) turn(lamp, Blocks.DARK_PRISMARINE)
+        for ((i, coral) in lair.corals.withIndex()) if (i % 3 == lair.stage - 1) turn(coral, DEAD[coral.state.block] ?: continue)
+        scene.pulses.starts.add(scene.ticks)
+    }
+
+    /** Скалк расползается дальше, лезет вверх по рёбрам, из пола встают новые наросты. */
+    private fun overgrow(scene: Scene, lair: Lair) {
+        val stage = lair.stage
+        val now = scene.ticks
+        val level = scene.level
+        val parts = scene.parts as MutableList<Part>
+        val y = scene.player.blockY
+        ring(scene, lair, listOf(Blocks.SCULK))
         for (rib in lair.ribs) for ((h, part) in rib.withIndex()) if (h < stage * 3 && noise(h * 5 + stage, rib.hashCode()) < 0.8) {
             part.state = Blocks.SCULK.defaultBlockState()
             part.entity?.let { SceneParts.paint(it, part.state, false) }
@@ -320,9 +453,7 @@ object GroundScene {
             val size = 1.2 + stage * 0.25
             parts.add(Part(now + 4 + i * 4, growths[(i + stage) % 3].defaultBlockState(), foot, Vec3.ZERO, Vec3(size, size, size), i * 40f + stage * 25, glow = true))
         }
-        scene.pulses.struck = now
         level.playSound(null, lair.boss.blockPosition(), SoundEvents.SCULK_CATALYST_BLOOM, SoundSource.HOSTILE, 2.5f, 0.6f)
-        level.playSound(null, lair.boss.blockPosition(), SoundEvents.WARDEN_ANGRY, SoundSource.HOSTILE, 2f, 0.8f)
     }
 
     /** Игрок вышел: убираем всё сразу, сервер может остановиться следом. */
@@ -350,7 +481,7 @@ object GroundScene {
 
     /** Тонкий слой блоков поверх земли, рваный по краям. */
     private fun carpet(
-        level: ServerLevel, from: Vec3, center: Vec3, y: Int, pulses: Pulses?, blocks: (Double) -> Block?
+        level: ServerLevel, from: Vec3, center: Vec3, y: Int, pulses: Pulses?, colours: List<Block> = WAVE, blocks: (Double) -> Block?
     ): List<Part> {
         val middle = BlockPos.containing(center)
         val parts = ArrayList<Part>()
@@ -367,7 +498,7 @@ object GroundScene {
             val wave = pulses?.takeIf { noise(x * 3 + 1, z * 5 + 2) < 0.3 }
             val away = foot.subtract(from).horizontalDistance()
             parts.add(Part(delay, block.defaultBlockState(), foot, Vec3.ZERO, Vec3(1.0, 0.03, 1.0), 0f, live = { ticks ->
-                if (wave != null) WAVE.getOrNull(wave.at(away, ticks)) else null
+                if (wave != null) colours.getOrNull(wave.at(away, ticks)) else null
             }))
         }
         return parts
@@ -391,10 +522,10 @@ object GroundScene {
         }
 
     private fun witherParts(
-        level: ServerLevel, boss: WitherBoss, center: Vec3, forward: Vec3, player: ServerPlayer
+        level: ServerLevel, boss: WitherBoss, center: Vec3, forward: Vec3, player: ServerPlayer, pulses: Pulses, lair: Lair
     ): List<Part> {
         val y = player.blockY
-        val parts = ArrayList(carpet(level, center, center, y, null) { away ->
+        val parts = ArrayList(carpet(level, center, center, y, pulses, SOUL_WAVE) { away ->
             when {
                 away < 0.2 -> Blocks.POLISHED_BLACKSTONE_BRICKS
                 away < 0.42 -> Blocks.BLACKSTONE
@@ -404,6 +535,7 @@ object GroundScene {
                 else -> null
             }
         })
+        lair.floor.addAll(parts)
         val side = Vec3(forward.z, 0.0, -forward.x)
         val yaw = Math.toDegrees(Math.atan2(forward.x, forward.z)).toFloat()
         val stones = listOf(Blocks.BLACKSTONE, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS, Blocks.GILDED_BLACKSTONE)
@@ -422,13 +554,15 @@ object GroundScene {
                 20 + Math.abs(right) * 4, Blocks.WITHER_SKELETON_SKULL.defaultBlockState(), altar,
                 side.scale(right * size).add(0.0, 2 * size, 0.0), Vec3(6.7, 6.7, 6.7), yaw, glow = true
             ))
-            // Стена огня душ между алтарём и Визером: на светлом фоне чёрный силуэт хорошо виден
+            // Стена огня душ между алтарём и Визером: на её фоне чёрный силуэт хорошо виден. Невысокая, чтобы не слепила
             for (right in -3..3) {
-                val tall = 7.6 - Math.abs(right) * 1.2
-                parts.add(Part(
+                val tall = 5.0 - Math.abs(right) * 0.8 + right.and(1) * 0.7
+                val flame = Part(
                     22 + Math.abs(right) * 3, Blocks.SOUL_FIRE.defaultBlockState(), altar,
-                    side.scale(right * 2.0).subtract(forward.scale(3.0 - Math.abs(right) * 0.35)), Vec3(2.6, tall, 2.6), yaw, glow = true
-                ))
+                    side.scale(right * 2.0).subtract(forward.scale(3.0 - Math.abs(right) * 0.35)), Vec3(2.2, tall, 2.2), yaw, glow = true
+                )
+                parts.add(flame)
+                lair.flames.add(flame)
             }
         }
 
@@ -446,10 +580,11 @@ object GroundScene {
             val turn = (i * 53 % 40 - 20).toFloat()
             val delay = 8 + i
             var top = 0.0
+            val tower = ArrayList<Part>()
             for (h in 0 until height) {
                 val width = base * (1 - h * 0.11)
                 val tall = width * 0.95
-                parts.add(Part(delay + h * 3, stones[(i + h * 3) % 4].defaultBlockState(), foot, Vec3(0.0, top, 0.0), Vec3(width, tall, width), turn + h * 8))
+                tower.add(Part(delay + h * 3, stones[(i + h * 3) % 4].defaultBlockState(), foot, Vec3(0.0, top, 0.0), Vec3(width, tall, width), turn + h * 8))
                 top += tall
             }
             val rubble = Vec3(base * 0.8, 0.0, 0.3).yRot(i.toFloat())
@@ -457,11 +592,13 @@ object GroundScene {
             val peak = Vec3(0.0, top, 0.0)
             val last = delay + height * 3 + 4
             if (far) {
-                parts.add(Part(last, Blocks.SOUL_FIRE.defaultBlockState(), foot, peak, Vec3(1.7, 2.0, 1.7), turn, glow = true))
+                tower.add(Part(last, Blocks.SOUL_FIRE.defaultBlockState(), foot, peak, Vec3(1.5, 1.7, 1.5), turn, glow = true).also(lair.flames::add))
             } else {
-                parts.add(Part(last, Blocks.WITHER_SKELETON_SKULL.defaultBlockState(), foot, peak, Vec3(2.0, 2.0, 2.0),
+                tower.add(Part(last, Blocks.WITHER_SKELETON_SKULL.defaultBlockState(), foot, peak, Vec3(2.0, 2.0, 2.0),
                     Math.toDegrees(angle).toFloat(), glow = true))
             }
+            parts.addAll(tower)
+            lair.ribs.add(tower)
         }
         parts.addAll(floating(center, 16, 9.0, 20, listOf(Blocks.BLACKSTONE, Blocks.GILDED_BLACKSTONE, Blocks.SOUL_SOIL, Blocks.CRYING_OBSIDIAN), false))
         return parts
@@ -552,8 +689,15 @@ object GroundScene {
         return parts
     }
 
+    /** Пол острова: плиты поверх камня Края, по ним бегут волны и трещины. */
+    private fun dragonParts(level: ServerLevel, center: Vec3, player: ServerPlayer, pulses: Pulses, lair: Lair): List<Part> {
+        val parts = ArrayList(carpet(level, center, center, player.blockY, pulses, VOID_WAVE) { Blocks.END_STONE })
+        lair.floor.addAll(parts)
+        return parts
+    }
+
     /** Подводный храм: кольцо колонн с морскими фонарями, кораллы и большое светящееся кольцо позади стража. */
-    private fun guardianParts(level: ServerLevel, boss: ElderGuardian, center: Vec3, forward: Vec3): List<Part> {
+    private fun guardianParts(level: ServerLevel, boss: ElderGuardian, center: Vec3, forward: Vec3, pulses: Pulses, lair: Lair): List<Part> {
         val parts = ArrayList<Part>()
         val y = Math.floor(minOf(center.y, boss.y)).toInt()
         val side = Vec3(forward.z, 0.0, -forward.x)
@@ -571,7 +715,11 @@ object GroundScene {
                 4 + i, (if (lamp) Blocks.SEA_LANTERN else stones[i % 3]).defaultBlockState(), heart,
                 side.scale(Math.sin(angle) * 4.6).add(0.0, Math.cos(angle) * 4.6 - size / 2, 0.0), Vec3(size, size, size), yaw, glow = true,
                 // Два огня бегут по кольцу, за каждым тянется гаснущий след
-                live = { ticks -> if (lamp) null else SEA.getOrNull(Math.floorMod(ticks / 3 - i, ring / 2)) }
+                live = { ticks ->
+                    // От удара кольцо вспыхивает целиком, у раненого стража огни мечутся быстрее
+                    val shock = ticks - pulses.struck
+                    if (lamp) null else if (shock in 0..14) SEA.getOrNull(shock / 3) else SEA.getOrNull(Math.floorMod(ticks / (3 - lair.stage.coerceAtMost(2)) - i, ring / 2))
+                }
             ))
         }
 
@@ -582,14 +730,17 @@ object GroundScene {
             val height = 4 + i * 5 % 4
             val turn = Math.toDegrees(angle).toFloat()
             parts.add(Part(8 + i, Blocks.DARK_PRISMARINE.defaultBlockState(), foot, Vec3.ZERO, Vec3(2.0, 0.6, 2.0), turn))
+            val column = ArrayList<Part>()
             for (h in 0 until height) {
                 // Снизу тёмные, к фонарю светлее
                 val stone = when { h * 3 < height -> Blocks.DARK_PRISMARINE; h * 3 < height * 2 -> Blocks.PRISMARINE; else -> Blocks.PRISMARINE_BRICKS }
-                parts.add(Part(10 + i + h * 3, stone.defaultBlockState(), foot, Vec3(0.0, 0.6 + h * 1.3, 0.0), Vec3(1.3, 1.3, 1.3), turn))
+                column.add(Part(10 + i + h * 3, stone.defaultBlockState(), foot, Vec3(0.0, 0.6 + h * 1.3, 0.0), Vec3(1.3, 1.3, 1.3), turn))
             }
             val top = 0.6 + height * 1.3
-            parts.add(Part(14 + i + height * 3, Blocks.SEA_LANTERN.defaultBlockState(), foot, Vec3(0.0, top, 0.0), Vec3(1.5, 1.5, 1.5), turn, glow = true))
-            parts.add(Part(16 + i + height * 3, Blocks.DARK_PRISMARINE.defaultBlockState(), foot, Vec3(0.0, top + 1.5, 0.0), Vec3(2.0, 0.5, 2.0), turn))
+            column.add(Part(14 + i + height * 3, Blocks.SEA_LANTERN.defaultBlockState(), foot, Vec3(0.0, top, 0.0), Vec3(1.5, 1.5, 1.5), turn, glow = true).also(lair.lamps::add))
+            column.add(Part(16 + i + height * 3, Blocks.DARK_PRISMARINE.defaultBlockState(), foot, Vec3(0.0, top + 1.5, 0.0), Vec3(2.0, 0.5, 2.0), turn))
+            parts.addAll(column)
+            lair.ribs.add(column)
         }
 
         val corals = listOf(Blocks.TUBE_CORAL_BLOCK, Blocks.BRAIN_CORAL_BLOCK, Blocks.BUBBLE_CORAL_BLOCK, Blocks.FIRE_CORAL_BLOCK, Blocks.HORN_CORAL_BLOCK)
@@ -599,7 +750,7 @@ object GroundScene {
             val foot = foot(level, center.add(Math.sin(angle) * away, 0.0, Math.cos(angle) * away), y, 1, 16, true) ?: continue
             for (h in 0..i % 3) {
                 val size = 1.1 - h * 0.25
-                parts.add(Part(20 + i + h * 4, corals[i % 5].defaultBlockState(), foot, Vec3(h * 0.25, h * 0.85, h * 0.15).yRot(i.toFloat()), Vec3(size, size, size), i * 31f + h * 25, glow = true))
+                parts.add(Part(20 + i + h * 4, corals[i % 5].defaultBlockState(), foot, Vec3(h * 0.25, h * 0.85, h * 0.15).yRot(i.toFloat()), Vec3(size, size, size), i * 31f + h * 25, glow = true).also(lair.corals::add))
             }
         }
         return parts
