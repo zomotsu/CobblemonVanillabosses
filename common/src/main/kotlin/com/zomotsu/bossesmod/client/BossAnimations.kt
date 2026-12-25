@@ -1,0 +1,188 @@
+package com.zomotsu.bossesmod.client
+
+import com.cobblemon.mod.common.client.CobblemonClient
+import com.mojang.blaze3d.vertex.PoseStack
+import com.zomotsu.bossesmod.battle.BossPose
+import com.zomotsu.bossesmod.network.BossPosePayload
+import net.minecraft.client.Minecraft
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.Mob
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon
+import net.minecraft.world.entity.boss.wither.WitherBoss
+import net.minecraft.world.entity.monster.ElderGuardian
+import net.minecraft.world.entity.monster.warden.Warden
+import net.minecraft.world.phys.Vec3
+import org.joml.Quaternionf
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.sin
+
+/**
+ * Боссы двигаются в бою как покемоны: дышат, ревут, бросаются на цель, вздрагивают от удара. Движется только
+ * картинка модели; сущность и её хитбокс остаются на месте.
+ */
+object BossAnimations {
+
+    private class Playing(val pose: BossPose, val target: Int, val start: Int)
+
+    private val playing = HashMap<Int, Playing>()
+
+    @JvmStatic
+    fun isBoss(entity: Entity): Boolean =
+        entity is WitherBoss || entity is Warden || entity is EnderDragon || entity is ElderGuardian
+
+    fun onPose(payload: BossPosePayload) {
+        val boss = Minecraft.getInstance().level?.getEntity(payload.boss) as? LivingEntity ?: return
+        val pose = payload.pose() ?: return
+        // Вздрогнуть посреди своей атаки нельзя: рывок оборвался бы на полпути
+        val current = playing[payload.boss]
+        if (pose != BossPose.HURT || current == null || boss.tickCount - current.start >= current.pose.length) {
+            playing[payload.boss] = Playing(pose, payload.target, boss.tickCount)
+        }
+        if (pose != BossPose.HURT && pose != BossPose.ROAR && boss is ElderGuardian) BubbleScene.ripple(boss.position(), pose.hitTick + 4)
+        if (pose == BossPose.HURT) {
+            boss.hurtDuration = 10
+            boss.hurtTime = 10
+        }
+    }
+
+    fun reset() = playing.clear()
+
+    /** Сдвиг вперёд и вверх в блоках, наклон к цели и крен в градусах, растяжение по высоте. */
+    private class Motion {
+        var forward = 0.0
+        var up = 0.0
+        var pitch = 0.0
+        var roll = 0.0
+        var spin = 0.0
+        var stretch = 1.0
+        var size = 1.0
+    }
+
+    @JvmStatic
+    fun apply(entity: Entity, partialTick: Float, poseStack: PoseStack) {
+        entity as LivingEntity
+        val current = playing[entity.id]
+        val motion = Motion()
+        val time = (entity.tickCount + partialTick).toDouble()
+        val inBattle = (entity as? Mob)?.isNoAi == true && CobblemonClient.battle != null
+        if (inBattle && entity.isAlive) breathe(entity, time, motion)
+        var forward = Vec3.directionFromRotation(0f, entity.yBodyRot)
+        if (current != null) {
+            val t = time - current.start
+            if (t < 0 || t >= current.pose.length || !entity.isAlive) {
+                playing.remove(entity.id)
+            } else {
+                val target = entity.level().getEntity(current.target)
+                val way = target?.position()?.subtract(entity.position())
+                val distance = way?.horizontalDistance() ?: 6.0
+                if (way != null && distance > 0.1) forward = Vec3(way.x / distance, 0.0, way.z / distance)
+                play(entity, current.pose, t, distance, motion)
+            }
+        } else if (!inBattle) {
+            return
+        }
+
+        poseStack.translate(forward.x * motion.forward, motion.up, forward.z * motion.forward)
+        // Летающие наклоняются вокруг середины, стоящий Варден — вокруг ног
+        val pivot = if (entity is Warden) 0.0 else entity.bbHeight / 2.0
+        poseStack.translate(0.0, pivot, 0.0)
+        val radians = (PI / 180).toFloat()
+        poseStack.mulPose(Quaternionf().rotationAxis(motion.pitch.toFloat() * radians, forward.z.toFloat(), 0f, -forward.x.toFloat()))
+        poseStack.mulPose(Quaternionf().rotationAxis(motion.roll.toFloat() * radians, forward.x.toFloat(), 0f, forward.z.toFloat()))
+        poseStack.mulPose(Quaternionf().rotationY(motion.spin.toFloat() * radians))
+        val wide = (motion.size / Math.sqrt(motion.stretch)).toFloat()
+        poseStack.scale(wide, (motion.size * motion.stretch).toFloat(), wide)
+        poseStack.translate(0.0, -pivot, 0.0)
+    }
+
+    /** Покой между ходами. */
+    private fun breathe(entity: LivingEntity, time: Double, motion: Motion) {
+        when (entity) {
+            is Warden -> {
+                motion.stretch = 1 + 0.022 * sin(time * 0.13)
+                motion.roll = 1.6 * sin(time * 0.065)
+            }
+            is WitherBoss -> {
+                motion.up = 0.25 + 0.22 * sin(time * 0.09)
+                motion.forward = 0.12 * sin(time * 0.045)
+                motion.roll = 3.5 * sin(time * 0.06)
+                motion.pitch = 2.5 * sin(time * 0.09 + 1)
+            }
+            is ElderGuardian -> {
+                motion.up = 0.2 * sin(time * 0.08)
+                motion.roll = 5 * sin(time * 0.05)
+                motion.stretch = 1 + 0.03 * sin(time * 0.16)
+            }
+        }
+    }
+
+    private fun play(entity: LivingEntity, pose: BossPose, t: Double, distance: Double, motion: Motion) {
+        val hit = pose.hitTick.toDouble()
+        val end = pose.length.toDouble()
+        val big = if (entity is EnderDragon) 2.0 else 1.0
+        when (pose) {
+            BossPose.ROAR -> {
+                val rise = smooth(0.0, hit, t) * (1 - smooth(end - 8, end, t))
+                val shake = if (t in hit..end - 6) 1.0 else 0.0
+                motion.size *= 1 + 0.14 * rise
+                motion.pitch += -14 * smooth(0.0, hit - 3, t) * (1 - smooth(hit - 3, hit + 2, t)) + 12 * smooth(hit - 3, hit + 2, t) * (1 - smooth(end - 8, end, t))
+                motion.roll += shake * 4 * sin(t * 2.6)
+                if (entity !is Warden) motion.up += 0.9 * rise * big
+            }
+            BossPose.SHOOT, BossPose.LONG_SHOOT -> {
+                val charge = smooth(0.0, hit - 4, t) * (1 - smooth(hit - 1.5, hit + 1, t))
+                val recoil = kick(t - hit, 5.0)
+                // У Вардена и стража в долгом выстреле работает ванильная анимация, тело только помогает
+                val part = if (pose == BossPose.LONG_SHOOT) 0.5 else 1.0
+                motion.forward += (-0.8 * charge + 1.3 * recoil) * big * part
+                motion.pitch += (-20 * charge + 24 * recoil) * part
+                motion.stretch *= 1 - 0.1 * charge + 0.12 * recoil
+                motion.roll += charge * charge * 2.2 * sin(t * 3.1)
+            }
+            BossPose.LUNGE -> {
+                val crouch = smooth(0.0, 6.0, t) * (1 - smooth(6.0, 9.0, t))
+                val dash = smooth(7.0, hit, t) * (1 - smooth(hit + 3, end, t))
+                val reach = (distance - 1.6 - entity.bbWidth / 2 * 0.6).coerceIn(1.0, 14.0)
+                val back = smooth(hit + 3, end, t)
+                motion.forward += -0.7 * crouch * big + reach * dash
+                motion.up += if (t < hit) 1.2 * sin(PI * ((t - 7) / (hit - 7)).coerceIn(0.0, 1.0)) else 0.8 * sin(PI * back)
+                motion.pitch += -12 * crouch + 28 * dash * (1 - back)
+                motion.stretch *= 1 - 0.2 * crouch + 0.1 * dash
+            }
+            BossPose.SLAM -> {
+                val crouch = smooth(0.0, 4.0, t) * (1 - smooth(4.0, 7.0, t))
+                val air = ((t - 5) / (hit - 5)).coerceIn(0.0, 1.0)
+                val squash = kick(t - hit, 4.0)
+                motion.up += 2.6 * big * sin(PI * Math.pow(air, 1.5)).coerceAtLeast(0.0)
+                motion.pitch += -10 * sin(PI * air) + 10 * squash
+                motion.stretch *= 1 - 0.22 * crouch - 0.28 * squash
+            }
+            BossPose.AURA -> {
+                val rise = smooth(0.0, 10.0, t) * (1 - smooth(end - 8, end, t))
+                motion.size *= 1 + 0.09 * rise + 0.05 * rise * sin(t * 0.9)
+                if (entity is Warden) motion.stretch *= 1 + 0.06 * rise else {
+                    motion.up += 0.7 * rise * big
+                    motion.spin += 360 * smooth(4.0, end - 6, t)
+                }
+            }
+            BossPose.HURT -> {
+                val knock = exp(-t / 4.0) * (1 - exp(-t * 1.5)) * 1.4
+                motion.forward -= 0.9 * knock * big
+                motion.pitch -= 16 * knock
+                motion.roll += 9 * exp(-t / 4.5) * sin(t * 2.2)
+                motion.stretch *= 1 - 0.09 * knock * cos(t * 0.8)
+            }
+        }
+    }
+
+    private fun smooth(from: Double, to: Double, t: Double): Double {
+        val x = ((t - from) / (to - from)).coerceIn(0.0, 1.0)
+        return x * x * (3 - 2 * x)
+    }
+
+    /** Резкий толчок в момент 0, который гаснет за несколько раз по [fade] тиков. */
+    private fun kick(t: Double, fade: Double): Double = if (t <= -1) 0.0 else if (t < 0) t + 1 else exp(-t / fade)
+}

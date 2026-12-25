@@ -3,6 +3,7 @@ package com.zomotsu.bossesmod.test;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
@@ -42,6 +43,11 @@ public final class NeoForgeBossGameTests {
     @GameTest(template = EMPTY, batch = "elder_guardian", timeoutTicks = 100)
     public static void elderGuardianBattle(GameTestHelper helper) {
         BossGameTests.INSTANCE.battleProtectsBoss(helper, EntityType.ELDER_GUARDIAN);
+    }
+
+    @GameTest(template = EMPTY, batch = "logout_recall", timeoutTicks = 200)
+    public static void logoutRecallsPokemon(GameTestHelper helper) {
+        BossGameTests.INSTANCE.logoutRecallsPokemon(helper, EntityType.WITHER);
     }
 
     @GameTest(template = EMPTY, batch = "logout")
@@ -182,5 +188,70 @@ public final class NeoForgeBossGameTests {
     @GameTest(template = EMPTY, batch = "hit_elder_guardian")
     public static void elderGuardianHitStartsBattle(GameTestHelper helper) {
         BossGameTests.INSTANCE.bossHitStartsBattle(helper, EntityType.ELDER_GUARDIAN);
+    }
+
+    @GameTest(template = EMPTY, batch = "wither_lands")
+    public static void witherLandsForBattle(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossStepsBackForBattle(helper, EntityType.WITHER, new Vec3(0, 5.5, 0));
+    }
+
+    @GameTest(template = EMPTY, batch = "wither_comes_down")
+    public static void witherComesDownFromAfar(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossStepsBackForBattle(helper, EntityType.WITHER, new Vec3(0, 9, 10));
+    }
+
+    @GameTest(template = EMPTY, batch = "warden_steps_back")
+    public static void wardenStepsBackForBattle(GameTestHelper helper) {
+        BossGameTests.INSTANCE.bossStepsBackForBattle(helper, EntityType.WARDEN, new Vec3(0, 0, -1.2));
+    }
+
+    @GameTest(template = EMPTY, batch = "guardian_beam")
+    public static void guardianBeamStopsForBattle(GameTestHelper helper) {
+        BossGameTests.INSTANCE.guardianBeamStopsForBattle(helper);
+    }
+
+    @GameTest(template = EMPTY, batch = "scene_wither", timeoutTicks = 300)
+    public static void witherScene(GameTestHelper helper) {
+        BossGameTests.INSTANCE.sceneComesAndGoes(helper, EntityType.WITHER);
+    }
+
+    @GameTest(template = EMPTY, batch = "scene_guardian", timeoutTicks = 300)
+    public static void elderGuardianScene(GameTestHelper helper) {
+        BossGameTests.INSTANCE.sceneComesAndGoes(helper, EntityType.ELDER_GUARDIAN);
+    }
+
+    @GameTest(template = EMPTY, batch = "attacks_wither", timeoutTicks = 300)
+    public static void witherAttacks(GameTestHelper helper) {
+        BossGameTests.INSTANCE.attacksAreShown(helper, EntityType.WITHER);
+    }
+
+    @GameTest(template = EMPTY, batch = "attacks_warden", timeoutTicks = 300)
+    public static void wardenAttacks(GameTestHelper helper) {
+        BossGameTests.INSTANCE.attacksAreShown(helper, EntityType.WARDEN);
+    }
+
+    @GameTest(template = EMPTY, batch = "attacks_guardian", timeoutTicks = 300)
+    public static void elderGuardianAttacks(GameTestHelper helper) {
+        BossGameTests.INSTANCE.attacksAreShown(helper, EntityType.ELDER_GUARDIAN);
+    }
+
+    @GameTest(template = EMPTY, batch = "attacks_dragon", timeoutTicks = 300)
+    public static void enderDragonAttacks(GameTestHelper helper) {
+        BossGameTests.INSTANCE.attacksAreShown(helper, EntityType.ENDER_DRAGON);
+    }
+
+    @GameTest(template = EMPTY, batch = "scene_warden", timeoutTicks = 300)
+    public static void wardenScene(GameTestHelper helper) {
+        BossGameTests.INSTANCE.sceneComesAndGoes(helper, EntityType.WARDEN);
+    }
+
+    @GameTest(template = EMPTY, batch = "scene_ender_dragon", timeoutTicks = 300)
+    public static void enderDragonScene(GameTestHelper helper) {
+        BossGameTests.INSTANCE.sceneComesAndGoes(helper, EntityType.ENDER_DRAGON);
+    }
+
+    @GameTest(template = EMPTY, batch = "scene_leaving", timeoutTicks = 200)
+    public static void leavingRemovesIsland(GameTestHelper helper) {
+        BossGameTests.INSTANCE.leavingRemovesIsland(helper);
     }
 }

@@ -1,9 +1,13 @@
 package com.zomotsu.bossesmod
 
+import com.zomotsu.bossesmod.client.BossAnimations
+import com.zomotsu.bossesmod.client.MoveEffects
 import com.zomotsu.bossesmod.client.NeoForgeClient
 import com.zomotsu.bossesmod.config.BossesConfig
 import com.zomotsu.bossesmod.event.NeoForgeBossEvents
 import com.zomotsu.bossesmod.network.BossNetwork
+import com.zomotsu.bossesmod.network.BossMovePayload
+import com.zomotsu.bossesmod.network.BossPosePayload
 import com.zomotsu.bossesmod.network.ClientWorldBattleFlags
 import com.zomotsu.bossesmod.network.WorldBattleFlagsPayload
 import com.zomotsu.bossesmod.worldgen.BossRaidCrystalFeature
@@ -39,10 +43,18 @@ class CobblemonVanillaBossesNeoForge(modEventBus: IEventBus, modContainer: ModCo
         modEventBus.addListener(RegisterPayloadHandlersEvent::class.java) { event ->
             // optional(): канал не обязателен, поэтому клиенты без мода (или со старой версией)
             // по-прежнему могут зайти на сервер — как до появления пакета.
-            event.registrar(BossNetwork.PROTOCOL_VERSION).optional().playToClient(
+            val registrar = event.registrar(BossNetwork.PROTOCOL_VERSION).optional()
+            registrar.playToClient(
                 WorldBattleFlagsPayload.TYPE,
                 WorldBattleFlagsPayload.STREAM_CODEC
             ) { payload, _ -> ClientWorldBattleFlags.apply(payload) }
+            // Клиентский класс загружается, только когда пакет пришёл, то есть никогда на сервере
+            registrar.playToClient(BossPosePayload.TYPE, BossPosePayload.STREAM_CODEC) { payload, _ ->
+                BossAnimations.onPose(payload)
+            }
+            registrar.playToClient(BossMovePayload.TYPE, BossMovePayload.STREAM_CODEC) { payload, _ ->
+                MoveEffects.onMove(payload)
+            }
         }
         modEventBus.addListener(ModConfigEvent.Reloading::class.java) { event ->
             if (event.config.spec === BossesConfig.SPEC) BossNetwork.onConfigReloaded()

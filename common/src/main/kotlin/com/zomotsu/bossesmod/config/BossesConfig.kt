@@ -24,6 +24,8 @@ object BossesConfig {
 
     val BOSS_ATTACK_STARTS_BATTLE: ModConfigSpec.BooleanValue
     val AUTO_START_ON_AGGRO: ModConfigSpec.BooleanValue
+    val BATTLE_SCENES: ModConfigSpec.BooleanValue
+    val BATTLE_ANIMATIONS: ModConfigSpec.BooleanValue
     val AGGRO_RADIUS: ModConfigSpec.DoubleValue
 
     val HEAL_BOSS_ON_FLEE: ModConfigSpec.BooleanValue
@@ -80,6 +82,16 @@ object BossesConfig {
             .comment("Radius for auto-aggro battle trigger.")
             .translation("cobblemon_vanilla_bosses.configuration.aggroRadius")
             .defineInRange("aggroRadius", 16.0, 4.0, 64.0)
+
+        BATTLE_SCENES = BUILDER
+            .comment("Scenery around a battle with a boss in the world: an End island, a bubble, blackstone ruins, sculk.")
+            .translation("cobblemon_vanilla_bosses.configuration.battleScenes")
+            .define("battleScenes", true)
+
+        BATTLE_ANIMATIONS = BUILDER
+            .comment("Bosses move in battle like Pokemon, and their moves can be seen in the world. Does not change damage.")
+            .translation("cobblemon_vanilla_bosses.configuration.battleAnimations")
+            .define("battleAnimations", true)
 
         HEAL_BOSS_ON_FLEE = BUILDER
             .comment("Whether the boss heals back to full HP if the player flees or loses the battle.")

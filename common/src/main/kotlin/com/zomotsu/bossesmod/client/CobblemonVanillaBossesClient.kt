@@ -9,5 +9,8 @@ object CobblemonVanillaBossesClient {
     fun onLoggingOut() {
         ClientWorldBattleFlags.reset()
         ClientBossCaches.clearAll()
+        BubbleScene.reset()
+        BossAnimations.reset()
+        MoveEffects.reset()
     }
 }

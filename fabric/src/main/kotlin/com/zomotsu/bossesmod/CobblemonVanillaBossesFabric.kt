@@ -3,6 +3,8 @@ package com.zomotsu.bossesmod
 import com.zomotsu.bossesmod.config.BossesConfig
 import com.zomotsu.bossesmod.event.BossEventListener
 import com.zomotsu.bossesmod.network.BossNetwork
+import com.zomotsu.bossesmod.network.BossMovePayload
+import com.zomotsu.bossesmod.network.BossPosePayload
 import com.zomotsu.bossesmod.network.WorldBattleFlagsPayload
 import com.zomotsu.bossesmod.worldgen.BossRaidCrystalFeature
 import com.zomotsu.bossesmod.worldgen.ModFeatures
@@ -42,6 +44,8 @@ class CobblemonVanillaBossesFabric : ModInitializer {
         addRaidCrystalsToBiomes()
 
         PayloadTypeRegistry.playS2C().register(WorldBattleFlagsPayload.TYPE, WorldBattleFlagsPayload.STREAM_CODEC)
+        PayloadTypeRegistry.playS2C().register(BossPosePayload.TYPE, BossPosePayload.STREAM_CODEC)
+        PayloadTypeRegistry.playS2C().register(BossMovePayload.TYPE, BossMovePayload.STREAM_CODEC)
         NeoForgeModConfigEvents.reloading(CobblemonVanillaBosses.MODID).register { config ->
             if (config.spec === BossesConfig.SPEC) BossNetwork.onConfigReloaded()
         }

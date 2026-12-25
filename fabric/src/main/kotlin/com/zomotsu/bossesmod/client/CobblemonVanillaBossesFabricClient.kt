@@ -1,11 +1,15 @@
 package com.zomotsu.bossesmod.client
 
 import com.zomotsu.bossesmod.CobblemonVanillaBosses
+import com.zomotsu.bossesmod.network.BossMovePayload
+import com.zomotsu.bossesmod.network.BossPosePayload
 import com.zomotsu.bossesmod.network.ClientWorldBattleFlags
 import com.zomotsu.bossesmod.network.WorldBattleFlagsPayload
 import fuzs.forgeconfigapiport.fabric.api.neoforge.v4.client.ConfigScreenFactoryRegistry
 import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.neoforged.neoforge.client.gui.ConfigurationScreen
 
@@ -18,6 +22,17 @@ class CobblemonVanillaBossesFabricClient : ClientModInitializer {
         }
         ClientPlayNetworking.registerGlobalReceiver(WorldBattleFlagsPayload.TYPE) { payload, _ ->
             ClientWorldBattleFlags.apply(payload)
+        }
+        ClientPlayNetworking.registerGlobalReceiver(BossPosePayload.TYPE) { payload, _ -> BossAnimations.onPose(payload) }
+        ClientPlayNetworking.registerGlobalReceiver(BossMovePayload.TYPE) { payload, _ -> MoveEffects.onMove(payload) }
+        ClientTickEvents.END_CLIENT_TICK.register { _ ->
+            BubbleScene.tick()
+            MoveEffects.tick()
+        }
+        // После облаков: иначе они рисуются поверх пузыря и эффектов
+        WorldRenderEvents.LAST.register { context ->
+            BubbleScene.render(context.camera().position, context.tickCounter().getGameTimeDeltaPartialTick(false))
+            MoveEffects.render(context.camera().position, context.tickCounter().getGameTimeDeltaPartialTick(false))
         }
         ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> CobblemonVanillaBossesClient.onLoggingOut() }
         CobblemonVanillaBosses.LOGGER.info("Cobblemon: Vanilla Bosses client setup completed.")

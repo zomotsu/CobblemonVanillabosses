@@ -16,17 +16,23 @@ import com.zomotsu.bossesmod.CobblemonVanillaBosses
 import com.zomotsu.bossesmod.Platform
 import com.zomotsu.bossesmod.config.BossBattleConfig
 import com.zomotsu.bossesmod.config.BossesConfig
+import com.zomotsu.bossesmod.mixin.MobAccessor
 import com.zomotsu.bossesmod.util.BossUtils
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.Mob
+import net.minecraft.world.entity.Pose
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon
 import net.minecraft.world.entity.boss.wither.WitherBoss
 import net.minecraft.world.entity.monster.ElderGuardian
 import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.entity.monster.warden.WardenAi
+import net.minecraft.world.level.ClipContext
+import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -38,7 +44,9 @@ data class ActiveBossBattle(
     val bossActor: BossBattleActor,
     val initialBossPos: Vec3,
     val initialHealth: Float
-)
+) {
+    var roarTicks = 0
+}
 
 object BossBattleManager {
 
@@ -56,6 +64,9 @@ object BossBattleManager {
      * BossEventListener.onEntityJoinLevel по нему снимает «зависшую» заморозку.
      */
     const val FROZEN_MARKER = "bossesmod_frozen"
+
+    /** Длина ванильной анимации рёва. */
+    private const val WARDEN_ROAR_TICKS = 84
 
     @Volatile
     var isExecutingLethalStrike = false
@@ -92,7 +103,9 @@ object BossBattleManager {
         CobblemonVanillaBosses.LOGGER.info("BossBattleManager initialized with Cobblemon battle event hooks.")
     }
 
-    fun isBattleActive(boss: LivingEntity): Boolean = activeBattlesByBoss.containsKey(boss.uuid)
+    fun isBattleActive(boss: LivingEntity): Boolean = isBattleActive(boss.uuid)
+
+    fun isBattleActive(bossId: UUID): Boolean = activeBattlesByBoss.containsKey(bossId)
 
     fun getActiveBattle(boss: LivingEntity): ActiveBossBattle? = activeBattlesByBoss[boss.uuid]
 
@@ -105,7 +118,7 @@ object BossBattleManager {
     fun canStartBattle(player: ServerPlayer, boss: LivingEntity, silent: Boolean = false): Boolean {
         if (!boss.isAlive) return false
         if (!BossUtils.isBossWorldBattleEnabled(boss)) return false
-        if (isBattleActive(boss)) return false
+        if (isBattleActive(boss) || DragonScene.isMoving(boss) || DragonScene.isMoving(player)) return false
 
         // Мобы с NoAI, выставленным не нами (статуи с карт / датапаков), не участвуют в боях:
         // иначе разморозка после боя навсегда «оживила» бы декорацию.
@@ -151,9 +164,12 @@ object BossBattleManager {
         player: ServerPlayer,
         boss: LivingEntity,
         leadingPokemonUuid: UUID? = null,
-        silent: Boolean = false
+        silent: Boolean = false,
+        scene: Boolean = true
     ): Boolean {
         if (!canStartBattle(player, boss, silent)) return false
+        // Сначала подъём к дракону; бой начнётся наверху
+        if (scene && boss is EnderDragon && DragonScene.begin(player, boss, leadingPokemonUuid)) return true
 
         BossBattleConfig.prepareBossSpeciesForBattle()
 
@@ -187,6 +203,10 @@ object BossBattleManager {
             return false
         }
 
+        // До создания участников: Cobblemon выпускает покемона игрока между игроком и местом босса
+        if (boss is WitherBoss || boss is Warden) standInFrontOf(player, boss)
+        (boss as? MobAccessor)?.`bossesmod$getGoalSelector`()?.availableGoals?.forEach { it.stop() }
+
         val playerActor = PlayerBattleActor(player.uuid, playerTeam)
         val battlePokemon = BattlePokemon(pokemon)
         val bossActor = BossBattleActor(boss, battlePokemon)
@@ -218,6 +238,8 @@ object BossBattleManager {
             val active = ActiveBossBattle(battle, player, boss, bossActor, boss.position(), boss.health)
             activeBattlesByBoss[boss.uuid] = active
             activeBattlesByBattleId[battle.battleId] = active
+            if (scene) GroundScene.begin(player, boss)
+            BossAttacks.roar(player, boss)
 
             player.sendSystemMessage(
                 Component.translatable("cobblemon_vanilla_bosses.battle.boss_engaged")
@@ -283,6 +305,9 @@ object BossBattleManager {
             val pokemon = active.bossActor.battlePokemon.effectedPokemon
             val ratio = (pokemon.currentHealth.toFloat() / pokemon.maxHealth.toFloat()).coerceIn(0f, 1f)
             val targetHealth = (ratio * boss.maxHealth).coerceAtLeast(1.0f)
+            val lost = (boss.health - targetHealth) / boss.maxHealth
+            if (lost > 0.005f) BossAttacks.onBossHurt(player, boss, lost)
+            if (boss is Warden && boss.pose == Pose.ROARING && ++active.roarTicks > WARDEN_ROAR_TICKS) boss.pose = Pose.STANDING
             boss.health = targetHealth
         }
     }
@@ -391,6 +416,14 @@ object BossBattleManager {
         }
     }
 
+    /**
+     * Отзывает покемонов игрока, выпущенных в этот бой. Иначе Cobblemon удалит их сам, пока сервер перебирает сущности
+     * вокруг выходящего игрока, и сервер изредка падает на этом переборе.
+     */
+    fun recallPlayerPokemon(active: ActiveBossBattle) {
+        active.battle.actors.filterIsInstance<PlayerBattleActor>().flatMap { it.pokemonList }.forEach { it.effectedPokemon.recall() }
+    }
+
     private fun maintainElderGuardianPlayerProtection(player: ServerPlayer) {
         if (player.airSupply < player.maxAirSupply) {
             player.airSupply = player.maxAirSupply
@@ -400,13 +433,55 @@ object BossBattleManager {
         }
     }
 
+    /**
+     * Визер атакует с высоты или издалека, а Варден вплотную, и там же они застыли бы на весь бой: Визера не видно,
+     * Варден закрывает весь экран. Поэтому Визер опускается на землю перед игроком, а Варден отходит назад.
+     * Если свободного места рядом нет, босс остаётся где был.
+     */
+    private fun standInFrontOf(player: ServerPlayer, boss: LivingEntity) {
+        val offset = boss.position().subtract(player.position())
+        val away = offset.horizontalDistance()
+        val high = offset.y > 3.0
+        val overhead = high && away < 6.0
+        if (!high && away in 4.0..12.0) return
+
+        val yaw = if (overhead || away < 0.5) player.yRot
+            else Math.toDegrees(Math.atan2(-offset.x, offset.z)).toFloat()
+        val level = player.serverLevel()
+        for (turn in intArrayOf(0, 30, -30, 60, -60, 90, -90, 135, -135, 180)) {
+            val forward = Vec3.directionFromRotation(0f, yaw + turn)
+            for (distance in 7 downTo 5) {
+                val spot = player.position().add(forward.scale(distance.toDouble()))
+                for (dy in 2 downTo -3) {
+                    val y = player.blockY + dy
+                    val ground = BlockPos.containing(spot.x, y - 1.0, spot.z)
+                    if (!level.getBlockState(ground).isFaceSturdy(level, ground, Direction.UP)) continue
+                    val box = boss.type.dimensions.makeBoundingBox(spot.x, y.toDouble(), spot.z)
+                    if (!level.noCollision(boss, box) || level.containsAnyLiquid(box)) continue
+                    val seen = level.clip(
+                        ClipContext(player.eyePosition, box.center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)
+                    ).type == HitResult.Type.MISS
+                    if (!seen) continue
+
+                    boss.moveTo(spot.x, y.toDouble(), spot.z, yaw + turn + 180f, 0f)
+                    boss.yBodyRot = boss.yRot
+                    boss.yHeadRot = boss.yRot
+                    return
+                }
+            }
+        }
+    }
+
     private fun freeze(boss: LivingEntity) {
         val mob = boss as? Mob ?: return
+        // Дракон без ИИ застывает и на клиенте; в сцене он остаётся живым, а ИИ останавливает EnderDragonMixin
+        if (DragonScene.controls(boss)) return
         mob.isNoAi = true
         Platform.get().setFrozenMarker(mob, true)
     }
 
     private fun unfreeze(boss: LivingEntity) {
+        BossAttacks.stopRoar(boss)
         if (boss is Mob && Platform.get().hasFrozenMarker(boss)) {
             boss.isNoAi = false
             Platform.get().setFrozenMarker(boss, false)

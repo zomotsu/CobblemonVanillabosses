@@ -4,6 +4,10 @@ import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
 import com.cobblemon.mod.common.util.party
 import com.zomotsu.bossesmod.CobblemonVanillaBosses
 import com.zomotsu.bossesmod.battle.BossBattleManager
+import com.zomotsu.bossesmod.battle.BossAttacks
+import com.zomotsu.bossesmod.battle.DragonScene
+import com.zomotsu.bossesmod.battle.GroundScene
+import com.zomotsu.bossesmod.battle.SceneParts
 import com.zomotsu.bossesmod.config.BossesConfig
 import com.zomotsu.bossesmod.network.BossNetwork
 import com.zomotsu.bossesmod.util.BossUtils
@@ -41,6 +45,10 @@ object BossEventListener {
     /** В конце каждого серверного тика. */
     fun onServerTick(server: MinecraftServer) {
         BossBattleManager.tick()
+        DragonScene.tick(server)
+        GroundScene.tick()
+        BossAttacks.tick()
+        SceneParts.tick()
 
         if (hitPlayers.isNotEmpty()) {
             val hits = hitPlayers.toMap()
@@ -82,6 +90,7 @@ object BossEventListener {
 
     /** Сущность получает урон. true — отменить урон: босс в пошаговом бою получает урон только от самого боя. */
     fun shouldCancelDamage(entity: LivingEntity): Boolean {
+        if (DragonScene.isMoving(entity)) return true
         val boss = BossUtils.resolveBossEntity(entity) ?: return false
         return BossBattleManager.isBattleActive(boss) && !BossBattleManager.isExecutingLethalStrike
     }
@@ -154,8 +163,12 @@ object BossEventListener {
     }
 
     fun onPlayerLoggedOut(player: ServerPlayer) {
+        DragonScene.onPlayerLoggedOut(player)
+        GroundScene.onPlayerLoggedOut(player)
+        BossAttacks.onPlayerLoggedOut(player)
         val active = BossBattleManager.getActiveBattleByPlayer(player) ?: return
         BossBattleManager.forceEndBattleOnDisconnectOrUnload(active, healBoss = true, reason = "player_logout")
+        BossBattleManager.recallPlayerPokemon(active)
     }
 
     /** Умерла сущность; важна только смерть игрока посреди боя. */
@@ -167,6 +180,7 @@ object BossEventListener {
 
     fun onPlayerLoggedIn(player: ServerPlayer) {
         BossNetwork.syncWorldBattleFlags(player)
+        DragonScene.onPlayerLoggedIn(player)
     }
 
     /**
@@ -176,6 +190,7 @@ object BossEventListener {
      */
     fun onEntityJoinLevel(entity: Entity, level: Level) {
         if (level.isClientSide) return
+        SceneParts.onEntityJoinLevel(entity)
         val mob = entity as? Mob ?: return
         if (BossBattleManager.releaseStaleFreeze(mob)) {
             CobblemonVanillaBosses.LOGGER.info(

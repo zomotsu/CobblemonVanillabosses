@@ -14,11 +14,16 @@
     "PokemonSpeciesAccessor",
     "PokemonSpeciesMixin",
     "EnderDragonMixin",
+    "MobAccessor",
+    "GuardianInvoker",
+    "BlockDisplayInvoker",
+    "DisplayInvoker",
     "EndDragonFightAccessor"
   ],
   "client": [
     "client.PartySendBindingMixin",
     "client.BattlePortraitMixin",
+    "client.BossAnimationMixin",
     "client.RaidBossPokemonRendererMixin"
   ],
   "injectors": {

@@ -5,6 +5,7 @@ import com.cobblemon.mod.common.api.pokemon.PokemonProperties
 import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
 import com.cobblemon.mod.common.util.party
 import com.mojang.authlib.GameProfile
+import com.zomotsu.bossesmod.event.BossEventListener
 import com.zomotsu.bossesmod.Platform
 import com.zomotsu.bossesmod.battle.BossBattleManager
 import com.zomotsu.bossesmod.config.BossBattleConfig
@@ -320,6 +321,183 @@ object BossGameTests {
         }
     }
 
+    /**
+     * A Wither hovers over the player to attack, a Warden stands right against them. For the battle both stand on the
+     * ground a few blocks away, so that the boss and the Pokemon can be seen.
+     */
+    fun bossStepsBackForBattle(helper: GameTestHelper, type: EntityType<out Mob>, offset: Vec3) {
+        helper.runAtTickTime(1) {
+            for (x in -12..12) for (z in -12..12) {
+                helper.setBlock(BlockPos(x, 0, z), net.minecraft.world.level.block.Blocks.STONE)
+                // The game walls a test in with barriers, which would leave the boss no room.
+                for (y in 1..6) helper.setBlock(BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.AIR)
+            }
+            val boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+            val player = testPlayer(helper)
+            val floor = helper.absoluteVec(Vec3(1.5, 1.0, 1.5))
+            player.teleportTo(helper.level, floor.x, floor.y, floor.z, 0f, 0f)
+            boss.moveTo(floor.x + offset.x, floor.y + offset.y, floor.z + offset.z, 0f, 0f)
+
+            helper.assertTrue(BossBattleManager.startBattle(player, boss), "the battle did not start")
+            helper.assertTrue(boss.y == floor.y, "${name(boss)} is ${boss.y - floor.y} blocks above the player")
+            val away = boss.position().subtract(player.position()).horizontalDistance()
+            helper.assertTrue(away in 4.5..7.5, "${name(boss)} is $away blocks away")
+            cleanUp(boss, player)
+            for (x in -12..12) for (z in -12..12) {
+                helper.setBlock(BlockPos(x, 0, z), net.minecraft.world.level.block.Blocks.AIR)
+            }
+            helper.succeed()
+        }
+    }
+
+    /** The beam of an Elder Guardian goes out when the battle starts, instead of burning until its end. */
+    fun guardianBeamStopsForBattle(helper: GameTestHelper) {
+        lateinit var boss: ElderGuardian
+        lateinit var player: ServerPlayer
+        helper.runAtTickTime(1) {
+            // The barriers around a test would hide the player from the guardian.
+            for (x in -8..12) for (z in -8..12) for (y in 1..6) {
+                helper.setBlock(BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.AIR)
+            }
+            boss = spawnBoss(helper, EntityType.ELDER_GUARDIAN, BlockPos(1, 1, 1)) as ElderGuardian
+            boss.isSilent = true
+            player = testPlayer(helper)
+            player.abilities.invulnerable = false
+            placeNextTo(player, boss, 5.0)
+        }
+        var done = false
+        for (tick in 2L..90L) helper.runAtTickTime(tick) {
+            if (done) return@runAtTickTime
+            if (!boss.hasActiveAttackTarget()) {
+                boss.target = player
+                helper.assertTrue(tick < 90L, "the guardian does not aim at the player")
+                return@runAtTickTime
+            }
+            done = true
+            helper.assertTrue(BossBattleManager.startBattle(player, boss), "the battle did not start")
+            helper.assertFalse(boss.hasActiveAttackTarget(), "the beam is still on in battle")
+            cleanUp(boss, player)
+            helper.succeed()
+        }
+    }
+
+    /** Every kind of attack reaches its target, and nothing of it is left in the world. */
+    fun attacksAreShown(helper: GameTestHelper, type: EntityType<out Mob>) {
+        val moves = listOf(
+            "shadowball", "icebeam", "flamethrower", "darkpulse", "earthquake", "surf", "psychic", "powergem", "crunch", "bulkup"
+        )
+        lateinit var boss: Mob
+        lateinit var player: ServerPlayer
+        val landed = HashMap<String, () -> Boolean>()
+        fun parts() = helper.level.getEntitiesOfClass(
+            net.minecraft.world.entity.Display.BlockDisplay::class.java, boss.boundingBox.inflate(40.0)
+        ) { com.zomotsu.bossesmod.battle.SceneParts.isPart(it) }.size
+        helper.runAtTickTime(1) {
+            boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+            boss.isNoAi = true
+            player = testPlayer(helper)
+            placeNextTo(player, boss, 6.0)
+            for (name in moves) {
+                val move = com.cobblemon.mod.common.api.moves.Moves.getByName(name) ?: error("no move $name")
+                landed[name] = com.zomotsu.bossesmod.battle.BossAttacks.show(player, boss, player, move)
+            }
+            helper.assertTrue(landed.values.none { it() }, "an attack landed at once")
+        }
+        // The earthquake throws pieces of the ground into the air
+        helper.runAtTickTime(24) { helper.assertTrue(parts() > 10, "${name(boss)}: only ${parts()} blocks in the air") }
+        helper.runAtTickTime(60) {
+            helper.assertTrue(landed.values.all { it() }, "${name(boss)}: did not land: ${landed.filterValues { !it() }.keys}")
+        }
+        helper.runAtTickTime(125) {
+            helper.assertTrue(parts() == 0, "${name(boss)}: ${parts()} blocks are left")
+            cleanUp(boss, player)
+            helper.succeed()
+        }
+    }
+
+    /**
+     * The scene of a battle: decorations appear and are gone after it. The dragon's island lifts the player, holds them
+     * up during the battle and brings them back to where they stood.
+     */
+    fun sceneComesAndGoes(helper: GameTestHelper, type: EntityType<out Mob>) {
+        lateinit var boss: Mob
+        lateinit var player: ServerPlayer
+        lateinit var ground: Vec3
+        val dragon = type == EntityType.ENDER_DRAGON
+        fun parts() = helper.level.getEntitiesOfClass(
+            net.minecraft.world.entity.Display.BlockDisplay::class.java, net.minecraft.world.phys.AABB.ofSize(ground, 110.0, 130.0, 110.0)
+        ) { com.zomotsu.bossesmod.battle.SceneParts.isPart(it) }.size
+        fun islandBlocks() = BlockPos.betweenClosedStream(BlockPos.containing(ground).offset(-16, 1, -16), BlockPos.containing(ground).offset(16, 48, 16))
+            .filter { pos -> helper.level.getBlockState(pos).let { it.`is`(net.minecraft.world.level.block.Blocks.END_STONE) || it.`is`(net.minecraft.world.level.block.Blocks.LIGHT) } }.count()
+        helper.runAtTickTime(1) {
+            for (x in -14..14) for (z in -14..14) {
+                helper.setBlock(BlockPos(x, 0, z), net.minecraft.world.level.block.Blocks.STONE)
+                for (y in 1..10) helper.setBlock(BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.AIR)
+            }
+            boss = spawnBoss(helper, type, BlockPos(1, 1, 8))
+            BossesConfig.BATTLE_SCENES.set(true)
+            player = testPlayer(helper)
+            ground = helper.absoluteVec(Vec3(1.5, 1.0, 1.5))
+            player.teleportTo(helper.level, ground.x, ground.y, ground.z, 0f, 0f)
+            helper.assertTrue(BossBattleManager.startBattle(player, boss), "the battle did not start")
+            helper.assertTrue(BossBattleManager.isBattleActive(boss) != dragon, "the dragon battle must wait for the island")
+            helper.assertFalse(BossBattleManager.canStartBattle(player, boss, silent = true), "a second battle could start")
+        }
+        helper.runAtTickTime(50) { helper.assertTrue(parts() > 40, "${name(boss)}: only ${parts()} decorations") }
+        helper.runAtTickTime(80) {
+            helper.assertTrue(BossBattleManager.isBattleActive(boss), "${name(boss)}: no battle")
+            if (dragon) {
+                helper.assertTrue(player.y - ground.y >= 10, "the player is ${player.y - ground.y} blocks up")
+                helper.assertTrue(Math.abs(boss.y - player.y) < 3, "the dragon is not level with the player")
+                helper.assertTrue(islandBlocks() > 40, "only ${islandBlocks()} blocks in the island")
+                player.teleportTo(player.x, player.y - 5, player.z)
+            }
+        }
+        helper.runAtTickTime(83) {
+            if (dragon) helper.assertTrue(player.y - ground.y >= 10, "the player fell off the island")
+            BossBattleManager.forceEndBattleOnDisconnectOrUnload(BossBattleManager.getActiveBattle(boss)!!, healBoss = false, reason = "test")
+        }
+        helper.runAtTickTime(210) {
+            helper.assertTrue(parts() == 0, "${name(boss)}: ${parts()} decorations left")
+            helper.assertTrue(islandBlocks() == 0L, "${islandBlocks()} blocks of the island left")
+            helper.assertTrue(player.position().distanceTo(ground) < 1, "the player is not back: ${player.position()} for $ground")
+            helper.assertFalse(player.isPassenger, "the player still rides the island")
+            BossesConfig.BATTLE_SCENES.set(false)
+            cleanUp(boss, player)
+            helper.succeed()
+        }
+    }
+
+    /** A player who leaves in the middle of the dragon scene is saved on the ground, and nothing stays in the air. */
+    fun leavingRemovesIsland(helper: GameTestHelper) {
+        lateinit var player: ServerPlayer
+        lateinit var boss: Mob
+        lateinit var ground: Vec3
+        helper.runAtTickTime(1) {
+            for (x in -14..14) for (z in -14..14) for (y in 1..10) {
+                helper.setBlock(BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.AIR)
+            }
+            boss = spawnBoss(helper, EntityType.ENDER_DRAGON, BlockPos(1, 1, 8))
+            BossesConfig.BATTLE_SCENES.set(true)
+            player = testPlayer(helper)
+            ground = helper.absoluteVec(Vec3(1.5, 1.0, 1.5))
+            player.teleportTo(helper.level, ground.x, ground.y, ground.z, 0f, 0f)
+            helper.assertTrue(BossBattleManager.startBattle(player, boss), "the scene did not start")
+        }
+        helper.runAtTickTime(80) {
+            helper.assertTrue(player.y - ground.y >= 10, "the player is not up")
+            disconnect(player)
+            BossesConfig.BATTLE_SCENES.set(false)
+            helper.assertTrue(player.position().distanceTo(ground) < 0.1, "left at ${player.position()}")
+            helper.assertFalse(BossBattleManager.isBattleActive(boss), "the battle goes on")
+            val left = BlockPos.betweenClosedStream(BlockPos.containing(ground).offset(-9, 1, -9), BlockPos.containing(ground).offset(9, 40, 9))
+                .filter { helper.level.getBlockState(it).`is`(net.minecraft.world.level.block.Blocks.END_STONE) }.count()
+            helper.assertTrue(left == 0L, "$left blocks of the island left")
+            boss.discard()
+            helper.succeed()
+        }
+    }
+
     fun logoutEndsBattle(helper: GameTestHelper, type: EntityType<out Mob>) {
         helper.runAtTickTime(1) {
             val boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
@@ -328,6 +506,26 @@ object BossGameTests {
             helper.assertFalse(BossBattleManager.isBattleActive(boss), "${name(boss)}: battle survived the logout")
             helper.assertFalse(boss.isNoAi, "${name(boss)}: still frozen after the logout")
             boss.discard()
+            helper.succeed()
+        }
+    }
+
+    /**
+     * A Pokemon sent out into the battle is gone before the server takes its player out of the world. Left to Cobblemon,
+     * it is removed while the server walks through the entities around the player, and that crashes the server now and then.
+     */
+    fun logoutRecallsPokemon(helper: GameTestHelper, type: EntityType<out Mob>) {
+        lateinit var boss: Mob
+        lateinit var player: ServerPlayer
+        helper.runAtTickTime(1) {
+            boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+            player = startBattle(helper, boss)
+        }
+        helper.runAtTickTime(160) {
+            val pokemon = player.party().first().entity ?: error("${name(boss)}: no Pokemon was sent out")
+            BossEventListener.onPlayerLoggedOut(player)
+            helper.assertTrue(pokemon.isRemoved, "${name(boss)}: the Pokemon is still out after the logout")
+            cleanUp(boss, player)
             helper.succeed()
         }
     }
@@ -451,6 +649,8 @@ object BossGameTests {
     }
 
     private fun spawnBoss(helper: GameTestHelper, type: EntityType<out Mob>, relative: BlockPos): Mob {
+        // Scenes have tests of their own; with the island a dragon battle would start three seconds later.
+        BossesConfig.BATTLE_SCENES.set(false)
         val boss = type.create(helper.level) ?: error("cannot create $type")
         val pos = helper.absolutePos(relative)
         // A test loads only its own chunks, but the dragon is 16 blocks wide: a Pokemon sent out next to it could land in a

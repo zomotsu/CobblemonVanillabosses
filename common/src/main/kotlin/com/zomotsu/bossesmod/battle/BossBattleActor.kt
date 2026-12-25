@@ -30,6 +30,11 @@ class BossBattleActor(
     override fun getName(): MutableComponent =
         (bossEntity.customName ?: bossEntity.displayName)?.copy() ?: Component.literal("Boss")
 
+    override fun onUseMove(user: BattlePokemon, target: BattlePokemon?) {
+        super.onUseMove(user, target)
+        BossAttacks.onUseMove(this, target)
+    }
+
     override fun nameOwned(name: String): MutableComponent =
         Component.literal(name)
 

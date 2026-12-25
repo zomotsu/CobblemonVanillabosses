@@ -4,6 +4,15 @@
 
 ### Added
 - **Bosses challenge you themselves.** When a boss hits a player who has Pokémon (a Wither skull, the Warden's sonic boom, the Dragon's breath), a battle starts and the player is not hurt. While no battle is possible (the pause after fleeing or losing, all your Pokémon fainted), the boss does not hurt you either, unless you hit it with weapons. Players without Pokémon fight the bosses as in vanilla. The option `bossAttackStartsBattle` turns this off.
+- **Every boss has its own battle scene in the world.** Everything disappears after the battle; `battleScenes` turns it off.
+  - **Ender Dragon:** an End island with obsidian spires rises under you, lifts you to the dragon and brings you back down afterwards. If there is no room above you, the battle takes place on the ground.
+  - **Elder Guardian:** you stand in a big air bubble made of small cubes that shimmers from violet to mint, ripples when a move lands and bursts after the battle (only you see it). A ruined temple with sea lanterns and corals rises around you.
+  - **Wither:** a giant summoning altar rises behind it, with blackstone towers, skulls and soul fire around.
+  - **Warden:** sculk spreads from it over the ground, the portal frame of an ancient city rises behind it, and giant ribs close over the battle.
+- **Bosses move like Pokémon and their moves can be seen.** They roar when the battle starts, breathe between turns, lunge, jump and flinch. Every kind of move has its own effect in the colors of its type: beams, energy balls with a trail, streams of fire, a rolling wave of water, crystals, ghostly jaws, shockwaves. An earthquake throws pieces of the ground into the air. The vanilla option "Particles" makes the effects lighter. The battle waits until the move lands; damage is the same as before. `battleAnimations` turns this off.
+- When the battle starts, a Wither high above or far away comes down to the ground in front of you, and a Warden right against you steps back, if there is room. Both sides can be seen.
+- The beam of the Elder Guardian goes out when the battle starts.
+- Leaving the game in the middle of a boss battle could, rarely, crash the server while it removed your Pokémon.
 
 ### Changed
 - **Longer, fairer boss battles in the world.** The bosses fell in a few hits, but also knocked out a Pokémon almost every turn. Now they have about twice the health and are closer in level to your party. The Elder Guardian is the easiest and the Ender Dragon the hardest; before, the Wither was harder than the Dragon.
