@@ -558,6 +558,48 @@ object BossGameTests {
         }
     }
 
+    /**
+     * A defeated Warden dies only after its finale: until then nothing can hurt it and no new battle starts, and in the end
+     * it leaves its loot, once. With [leave] the player logs out in the middle, which must not cost them the victory.
+     */
+    fun finaleKillsBoss(helper: GameTestHelper, type: EntityType<out Mob>, leave: Boolean) {
+        lateinit var boss: Mob
+        lateinit var player: ServerPlayer
+        var won = -1L
+        fun loot() = helper.level.getEntitiesOfClass(
+            net.minecraft.world.entity.item.ItemEntity::class.java, boss.boundingBox.inflate(6.0)
+        ) { it.item.`is`(net.minecraft.world.item.Items.SCULK_CATALYST) }.sumOf { it.item.count }
+        helper.runAtTickTime(1) {
+            boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+            player = startBattle(helper, boss)
+        }
+        afterBattle(helper, { boss }, ">forcewin p1") {
+            won = helper.tick
+            helper.assertTrue(boss.isAlive && boss.isNoAi, "${name(boss)}: no finale, alive ${boss.isAlive}")
+            helper.assertTrue(BossBattleManager.isBattleActive(boss), "${name(boss)}: not protected in its finale")
+            boss.hurt(boss.damageSources().playerAttack(player), 1000f)
+            helper.assertTrue(boss.isAlive, "${name(boss)}: killed in its finale")
+            helper.assertFalse(BossBattleManager.canStartBattle(player, boss, silent = true), "${name(boss)}: a second battle could start")
+            helper.assertTrue(loot() == 0, "${name(boss)}: loot before death")
+        }
+        helper.onEachTick {
+            if (won < 0) return@onEachTick
+            val passed = helper.tick - won
+            if (leave && passed == 30L) {
+                BossEventListener.onPlayerLoggedOut(player)
+                helper.assertTrue(boss.isDeadOrDying, "${name(boss)}: alive after the winner left")
+            }
+            if (!leave && passed == 60L) helper.assertTrue(boss.isAlive, "${name(boss)}: died before the end of its finale")
+            if (passed == 130L) {
+                helper.assertTrue(boss.isDeadOrDying, "${name(boss)}: still alive, health ${boss.health}")
+                helper.assertFalse(BossBattleManager.isBattleActive(boss), "${name(boss)}: the finale goes on")
+                helper.assertTrue(loot() == 1, "${name(boss)}: ${loot()} catalysts instead of one")
+                cleanUp(boss, player)
+                helper.succeed()
+            }
+        }
+    }
+
     /** The boss wins: it is free again with full health, the player is told so, and must wait before the next battle. */
     fun defeatFreesBoss(helper: GameTestHelper, type: EntityType<out Mob>) {
         lateinit var boss: Mob

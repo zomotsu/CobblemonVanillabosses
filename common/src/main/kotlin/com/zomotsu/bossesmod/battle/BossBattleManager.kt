@@ -103,9 +103,10 @@ object BossBattleManager {
         CobblemonVanillaBosses.LOGGER.info("BossBattleManager initialized with Cobblemon battle event hooks.")
     }
 
+    /** Идёт бой или его финал: босс застыл и защищён. */
     fun isBattleActive(boss: LivingEntity): Boolean = isBattleActive(boss.uuid)
 
-    fun isBattleActive(bossId: UUID): Boolean = activeBattlesByBoss.containsKey(bossId)
+    fun isBattleActive(bossId: UUID): Boolean = activeBattlesByBoss.containsKey(bossId) || BossFinale.isRunning(bossId)
 
     fun getActiveBattle(boss: LivingEntity): ActiveBossBattle? = activeBattlesByBoss[boss.uuid]
 
@@ -390,8 +391,14 @@ object BossBattleManager {
         // Снимаем защиту и удаляем босса из активных боёв ДО смертельного удара
         cleanup(active)
         cleanupSideEffects(active)
-        unfreeze(active.boss)
-        executeLethalStrike(active.player, active.boss)
+        BossAttacks.stopRoar(active.boss)
+        if (!BossFinale.begin(active.player, active.boss)) finishVictory(active.player, active.boss)
+    }
+
+    /** Побеждённый босс умирает по-настоящему, с добычей и опытом. */
+    fun finishVictory(player: ServerPlayer, boss: LivingEntity) {
+        unfreeze(boss)
+        executeLethalStrike(player, boss)
     }
 
     fun forceEndBattleOnDisconnectOrUnload(active: ActiveBossBattle, healBoss: Boolean, reason: String) {

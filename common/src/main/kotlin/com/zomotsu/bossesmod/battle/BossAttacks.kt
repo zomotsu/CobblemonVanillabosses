@@ -211,6 +211,12 @@ object BossAttacks {
         if (boss is Warden) boss.pose = Pose.ROARING
     }
 
+    /** Босс побеждён: начинается его последнее движение. */
+    fun perish(player: ServerPlayer, boss: LivingEntity) {
+        face(boss, player)
+        sendPose(boss, player, BossPose.PERISH)
+    }
+
     /** Рёв Вардена — это ванильная поза; её надо снять, иначе он останется с ней после боя. */
     fun stopRoar(boss: LivingEntity) {
         if (boss is Warden && boss.pose == Pose.ROARING) boss.pose = Pose.STANDING

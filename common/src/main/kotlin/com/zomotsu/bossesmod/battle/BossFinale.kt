@@ -1,0 +1,122 @@
+package com.zomotsu.bossesmod.battle
+
+import com.cobblemon.mod.common.util.party
+import com.zomotsu.bossesmod.config.BossesConfig
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.sounds.SoundEvent
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.sounds.SoundSource
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.monster.warden.Warden
+import net.minecraft.world.phys.Vec3
+import java.util.UUID
+
+/**
+ * Последние секунды побеждённого босса. Бой уже выигран, но смертельный удар ждёт конца сцены: до него босс застыл и
+ * неуязвим. Если игрок вышел, погиб или ушёл далеко, удар наносится сразу, поэтому победа и добыча не пропадают.
+ */
+object BossFinale {
+
+    /** Последние удары сердца Вардена, всё чаще. На [BossPose.PERISH].hitTick оно вырывается из груди и бьётся уже там. */
+    val BEATS = intArrayOf(26, 38, 48, 56, 62, 67)
+    val LOOSE_BEATS = intArrayOf(77, 81, 85, 88, 90)
+    /** Падает на колени. */
+    const val KNEEL = 20
+    /** Сердце лопается, босс рассыпается и умирает по-настоящему. */
+    const val END = 92
+
+    private const val FAR = 48.0
+
+    private class Finale(val player: ServerPlayer, val boss: LivingEntity) {
+        var ticks = 0
+    }
+
+    private val finales = LinkedHashMap<UUID, Finale>()
+
+    fun isRunning(boss: UUID): Boolean = finales.containsKey(boss)
+
+    /** false — у этого босса финала нет, он умирает сразу. */
+    fun begin(player: ServerPlayer, boss: LivingEntity): Boolean {
+        if (boss !is Warden || !BossesConfig.BATTLE_ANIMATIONS.get() || !boss.isAlive || lost(player, boss)) return false
+        finales[boss.uuid] = Finale(player, boss)
+        BossAttacks.perish(player, boss)
+        GroundScene.hush(boss)
+        return true
+    }
+
+    /** Игрок не увидит конца. */
+    private fun lost(player: ServerPlayer, boss: LivingEntity) =
+        !player.isAlive || player.hasDisconnected() || player.level() !== boss.level() || player.distanceToSqr(boss) > FAR * FAR
+
+    fun tick() {
+        if (finales.isEmpty()) return
+        for (finale in finales.values.toList()) {
+            val boss = finale.boss
+            if (boss.isRemoved || !boss.isAlive) {
+                finales.remove(boss.uuid)
+                continue
+            }
+            finale.ticks++
+            if (finale.ticks >= END || lost(finale.player, boss)) finish(finale) else play(finale.player, boss, finale.ticks)
+        }
+    }
+
+    private fun finish(finale: Finale) {
+        finales.remove(finale.boss.uuid) ?: return
+        GroundScene.collapse(finale.boss)
+        sound(finale.boss, SoundEvents.BEACON_DEACTIVATE, 2f, 0.6f)
+        sound(finale.boss, SoundEvents.AMETHYST_BLOCK_BREAK, 2f, 0.6f)
+        sound(finale.boss, SoundEvents.SOUL_ESCAPE.value(), 3f, 0.7f)
+        BossBattleManager.finishVictory(finale.player, finale.boss)
+        // Тело уже рассыпалось: ванильное падение набок и белый дым не нужны, добыча и опыт к этому мигу выпали
+        if (finale.boss.isDeadOrDying) finale.boss.remove(Entity.RemovalReason.KILLED)
+    }
+
+    /** Покемон после боя бродит где хочет и заслонил бы босса: он возвращается к игроку, сбоку от него. */
+    private fun clearStage(player: ServerPlayer, boss: LivingEntity) {
+        val way = boss.position().subtract(player.position()).multiply(1.0, 0.0, 1.0)
+        if (way.length() < 0.5) return
+        val side = way.normalize().let { Vec3(it.z, 0.0, -it.x) }
+        for (pokemon in player.party().mapNotNull { it.entity }) {
+            val hand = if (pokemon.position().subtract(player.position()).dot(side) < 0) -1.0 else 1.0
+            val spot = player.position().add(side.scale(hand * (2.0 + pokemon.bbWidth))).add(way.normalize().scale(0.8))
+            if (pokemon.position().distanceTo(spot) > 1.5) pokemon.navigation.moveTo(spot.x, spot.y, spot.z, 1.3)
+        }
+    }
+
+    private fun play(player: ServerPlayer, boss: LivingEntity, t: Int) {
+        val at = boss.position()
+        when (t) {
+            1 -> sound(boss, SoundEvents.WARDEN_HURT, 2f, 0.6f)
+            KNEEL -> {
+                sound(boss, SoundEvents.WARDEN_ATTACK_IMPACT, 2f, 0.6f)
+                GroundScene.strike(boss, at, false)
+            }
+            32, 44, 53, 60, 65 -> sound(boss, SoundEvents.DEEPSLATE_BREAK, 1.6f, 0.5f + t * 0.006f)
+            58 -> sound(boss, SoundEvents.WARDEN_SONIC_CHARGE, 1.5f, 0.8f)
+            BossPose.PERISH.hitTick -> {
+                sound(boss, SoundEvents.WARDEN_SONIC_BOOM, 1.6f, 0.7f)
+                GroundScene.strike(boss, at, true)
+            }
+        }
+        if (t % 10 == 1) clearStage(player, boss)
+        if (t in BEATS || t in LOOSE_BEATS) {
+            sound(boss, SoundEvents.WARDEN_HEARTBEAT, 2f, 0.8f + t * 0.005f)
+            GroundScene.flinch(boss)
+        }
+    }
+
+    private fun sound(boss: LivingEntity, sound: SoundEvent, volume: Float, pitch: Float) {
+        (boss.level() as ServerLevel).playSound(null, boss.x, boss.y + 1.5, boss.z, sound, SoundSource.HOSTILE, volume, pitch)
+    }
+
+    /** Игрок выходит посреди финала: сервер может остановиться следом, поэтому босс умирает прямо сейчас. */
+    fun onPlayerLeft(player: ServerPlayer) = finales.values.filter { it.player === player }.forEach(::finish)
+
+    /** Босса выгружают вместе с чанком: после загрузки он будет без заморозки и с последней единицей здоровья. */
+    fun onBossLeft(boss: LivingEntity) {
+        finales.remove(boss.uuid)
+    }
+}

@@ -114,6 +114,13 @@ object GroundScene {
         val falling = ArrayList<Pair<Int, Part>>()
         var stage = 0
         var stageAt = 0
+        /** Клетки света в раме портала. */
+        val gate = ArrayList<Part>()
+        /** Босс умирает: своё сердце арена больше не слушает. */
+        var hushed = false
+        /** Когда какой части уйти, если арена рушится. */
+        val leaving = ArrayList<Pair<Int, Part>>()
+        var gone = -1
     }
 
     private val scenes = LinkedHashMap<UUID, Scene>()
@@ -183,7 +190,7 @@ object GroundScene {
         while (iterator.hasNext()) {
             val (bossId, scene) = iterator.next()
             scene.ticks++
-            if (scene.endingFor < 0 && !BossBattleManager.isBattleActive(bossId)) {
+            if (scene.endingFor < 0 && !BossBattleManager.isBattleActive(bossId) && scene.ticks > (scene.lair?.gone ?: -1)) {
                 scene.endingFor = 0
                 scene.parts.forEach { part ->
                     part.entity?.let { SceneParts.morph(it, part.buried(), part.folded(), part.yaw, GROW_TICKS) }
@@ -324,7 +331,8 @@ object GroundScene {
         val now = scene.ticks
         val level = scene.level
         val boss = lair.boss
-        if (now > 40 && Math.floorMod(level.gameTime, heartbeat(boss).toLong()) == 0L) {
+        leave(scene, lair)
+        if (!lair.hushed && now > 40 && Math.floorMod(level.gameTime, heartbeat(boss).toLong()) == 0L) {
             scene.pulses.starts.add(now)
             when (boss) {
                 is Warden -> if (lair.stage > 0) level.playSound(null, boss.blockPosition(), SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 0.6f + 0.25f * lair.stage, 0.9f)
@@ -342,7 +350,63 @@ object GroundScene {
             true
         }
         // Раненый босс за один раз меняет арену на одну ступень
-        if (now > 60 && now > lair.stageAt + 40 && lair.stage < stage(boss)) spread(scene, lair)
+        if (!lair.hushed && now > 60 && now > lair.stageAt + 40 && lair.stage < stage(boss)) spread(scene, lair)
+    }
+
+    // ---- Арена умирает вместе с боссом
+
+    /** Начался финал: дальше удары сердца отсчитывает [BossFinale]. */
+    fun hush(boss: LivingEntity) {
+        scenes[boss.uuid]?.lair?.hushed = true
+    }
+
+    /** Босс рассыпался: свет в портале схлопывается к середине, по скалку бежит последняя волна и стирает его, рёбра падают. */
+    fun collapse(boss: LivingEntity) {
+        val scene = scenes[boss.uuid] ?: return
+        val lair = scene.lair ?: return
+        if (scene.endingFor >= 0) return
+        val now = scene.ticks
+        scene.pulses.starts.add(now)
+        val from = scene.pulses.from
+        val known = HashSet<Part>()
+        for (part in lair.floor) {
+            known.add(part)
+            lair.leaving.add(now + 5 + (part.foot.subtract(from).horizontalDistance() / WAVE_SPEED).toInt() to part)
+        }
+        for ((i, rib) in lair.ribs.withIndex()) for ((h, part) in rib.withIndex()) {
+            known.add(part)
+            lair.leaving.add(now + 8 + i * 3 + (rib.size - h) to part)
+        }
+        val middle = lair.gate.fold(Vec3.ZERO) { sum, part -> sum.add(part.offset) }.scale(1.0 / lair.gate.size.coerceAtLeast(1))
+        for (part in lair.gate) {
+            known.add(part)
+            lair.leaving.add(now + 1 + ((7.2 - part.offset.distanceTo(middle)) * 1.6).toInt().coerceAtLeast(0) to part)
+        }
+        for (part in scene.parts) if (part !in known) lair.leaving.add(now + 22 + (part.offset.y * 0.8).toInt() to part)
+        lair.gone = lair.leaving.maxOf { it.first } + GROW_TICKS
+    }
+
+    private fun leave(scene: Scene, lair: Lair) {
+        if (lair.leaving.isEmpty()) return
+        val middle = lair.gate.fold(Vec3.ZERO) { sum, part -> sum.add(part.offset) }.scale(1.0 / lair.gate.size.coerceAtLeast(1))
+        val gate = lair.gate.toHashSet()
+        lair.leaving.removeIf { (tick, part) ->
+            if (scene.ticks < tick) return@removeIf false
+            val entity = part.entity ?: return@removeIf true
+            if (part in gate) {
+                SceneParts.morph(entity, middle, Vec3(0.02, 0.02, 0.02), part.yaw, 7)
+            } else if (part.offset.y > 0.01 && lair.ribs.any { part in it }) {
+                val random = scene.level.random
+                val spot = landing(lair, part).subtract(part.foot)
+                part.offset = Vec3(spot.x + random.nextGaussian() * 0.6, 0.0, spot.z + random.nextGaussian() * 0.6)
+                part.yaw += 40 + random.nextFloat() * 120
+                SceneParts.morph(entity, part.offset, part.scale, part.yaw, lair.fall)
+                if (random.nextInt(4) == 0) lair.falling.add(scene.ticks + lair.fall to part)
+            } else {
+                SceneParts.morph(entity, part.buried(), part.folded(), part.yaw, 9)
+            }
+            true
+        }
     }
 
     private fun spread(scene: Scene, lair: Lair) {
@@ -647,11 +711,12 @@ object GroundScene {
                     val shock = 2.6 * Math.exp(-(ticks - pulses.struck).coerceAtLeast(0) / 9.0)
                     return PORTAL[(away * 5.0 + swirl + rough - shock).toInt().coerceIn(0, PORTAL.size - 1)]
                 }
-                parts.add(Part(
+                lair.gate.add(Part(
                     14 + row * 2 + Math.abs(column - 8) / 2, colour(0).defaultBlockState(), frame,
                     side.scale(right).add(0.0, up, 0.0).add(forward.scale(0.3)), Vec3(cell, cell, 0.2), yaw, glow = true, live = ::colour
                 ))
             }
+            parts.addAll(lair.gate)
             for (hand in intArrayOf(-1, 1)) {
                 parts.add(Part(30, Blocks.SOUL_LANTERN.defaultBlockState(), frame, side.scale(hand * 5 * size).add(0.0, 7 * size, 0.0), Vec3(2.2, 2.2, 2.2), yaw, glow = true))
             }

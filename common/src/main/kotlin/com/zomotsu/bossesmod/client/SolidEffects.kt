@@ -79,6 +79,8 @@ object SolidEffects {
     /** Одна крупная форма атаки. Живёт [end] тиков. */
     abstract class Shape(val boss: LivingEntity, val end: Int, val sheet: Sheet = Sheet.WARDEN) {
         var age = 0
+        /** Остаётся, даже когда самого босса уже нет. */
+        open val outlives get() = false
         /** Готовые модели игры, если они нужны атаке. */
         open fun models(buffers: MultiBufferSource, stack: PoseStack, t: Double, partial: Float) {}
         abstract fun draw(pen: Pen, t: Double, partial: Float)
@@ -91,7 +93,7 @@ object SolidEffects {
     fun reset() = shapes.clear()
 
     fun tick() {
-        shapes.removeIf { ++it.age >= it.end || it.boss.isRemoved }
+        shapes.removeIf { ++it.age >= it.end || it.boss.isRemoved && !it.outlives }
     }
 
     fun render(camera: Vec3, partialTick: Float) {

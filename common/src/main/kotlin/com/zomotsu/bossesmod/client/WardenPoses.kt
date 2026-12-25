@@ -1,5 +1,6 @@
 package com.zomotsu.bossesmod.client
 
+import com.zomotsu.bossesmod.battle.BossFinale
 import com.zomotsu.bossesmod.battle.BossPose
 import com.zomotsu.bossesmod.battle.MoveStyle
 import com.zomotsu.bossesmod.client.SolidEffects.smooth
@@ -78,6 +79,27 @@ object WardenPoses {
                         Mth.lerp(flare, Mth.lerp(beat, 20.0, -52.0), 0.0), 72 * flare
                     )
                 }
+            }
+            // Падает на колени, хватается за грудь, а когда сердце вырывается, выгибается и повисает за ним
+            BossPose.PERISH -> {
+                val down = smooth(BossFinale.KNEEL - 9.0, BossFinale.KNEEL.toDouble(), t)
+                val clutch = smooth(26.0, 36.0, t) * (1 - smooth(hit - 5, hit, t))
+                val arch = smooth(hit - 5, hit, t)
+                val limp = smooth(hit + 6, hit + 18, t)
+                var throb = 0.0
+                for (beat in BossFinale.BEATS) throb += bump(beat.toDouble(), t)
+                bone.y += (9.5 * down).toFloat()
+                for ((name, hand) in listOf("right_leg" to 1, "left_leg" to -1)) if (bone.hasChild(name)) {
+                    val leg = bone.getChild(name)
+                    leg.xRot = Mth.lerp(down.toFloat(), leg.xRot, rad(74.0 - 30 * arch + 6 * hand * limp))
+                    leg.zRot += rad(5.0 * hand * down)
+                }
+                body.xRot += rad(-16 * smooth(0.0, 4.0, t) * (1 - down) + 30 * down * (1 - arch) - 7 * throb * (1 - arch) - 34 * arch)
+                head.xRot += rad(-20 * smooth(0.0, 4.0, t) * (1 - down) + 26 * down * (1 - arch) - 10 * throb * (1 - arch) - 40 * arch + 14 * limp)
+                head.zRot += rad(8 * sin(t * 0.9) * clutch)
+                // Правая держится за грудь, левая упирается в землю
+                arm(right, true, smooth(6.0, 16.0, t), Mth.lerp(arch, Mth.lerp(clutch, -14.0, -72.0), 18.0), Mth.lerp(clutch, 0.0, -42.0), 8 + 78 * arch - 22 * limp)
+                arm(left, false, smooth(6.0, 16.0, t), Mth.lerp(arch, Mth.lerp(down, -14.0, -46.0), 18.0), 6 * down * (1 - arch), 14 + 72 * arch - 22 * limp)
             }
             else -> Unit
         }

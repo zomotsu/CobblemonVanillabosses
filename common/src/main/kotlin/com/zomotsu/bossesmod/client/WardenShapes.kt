@@ -1,5 +1,7 @@
 package com.zomotsu.bossesmod.client
 
+import com.zomotsu.bossesmod.battle.BossFinale
+import com.zomotsu.bossesmod.battle.BossPose
 import com.zomotsu.bossesmod.client.SolidEffects.BONE
 import com.zomotsu.bossesmod.client.SolidEffects.CRACK
 import com.zomotsu.bossesmod.client.SolidEffects.CREEP
@@ -12,6 +14,7 @@ import com.zomotsu.bossesmod.client.SolidEffects.STONE
 import com.zomotsu.bossesmod.client.SolidEffects.Shape
 import com.zomotsu.bossesmod.client.SolidEffects.smooth
 import net.minecraft.util.Mth
+import net.minecraft.client.Minecraft
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.level.ClipContext
@@ -592,5 +595,108 @@ class HeartShape(boss: LivingEntity, private val hit: Int) : Shape(boss, hit + 4
             pen.lightAt(from)
             pen.bar(from, point(k, minOf((i + 1) / pieces.toDouble(), head)).first, out, 0.28 + 0.3 * pulse.coerceAtMost(1.0), 0.09, i * 0.25f, if (pulse > 0.5) GLARE else RIBBON)
         }
+    }
+}
+
+/**
+ * Гибель Вардена. Сердце вырывается из груди и бьётся над телом на жилах, из тела рвётся свет; на [BossFinale.END] сердце
+ * лопается, и Варден рассыпается глыбами, которые ложатся на землю.
+ */
+class PerishShape(boss: LivingEntity) : Shape(boss, BossFinale.END + 48) {
+    override val outlives get() = true
+
+    private val phase = boss.random.nextDouble() * 2 * PI
+    private val hit = BossPose.PERISH.hitTick
+    private val last = BossFinale.END
+    private val floor = ground(boss.position(), boss)
+    private val knees = Burst(boss, floor, 6, 2.6, phase)
+    private val torn = Burst(boss, floor, 9, 5.0, phase + 1)
+    private val ruin = Burst(boss, floor, 13, 8.0, phase + 2)
+    private val floaters = Floaters(floor, 1.8, 4.6, 26, phase)
+    private var chest = boss.position().add(0.0, 1.6, 0.0)
+
+    /** Где сердце: вылетает из груди вверх и вперёд. */
+    fun heart(t: Double): Vec3 {
+        val out = smooth(hit.toDouble(), hit + 12.0, t)
+        val way = Vec3.directionFromRotation(0f, boss.yBodyRot)
+        val over = Vec3(boss.x, floor.y + 3.75, boss.z).add(way.scale(0.7))
+        return chest.lerp(over, out).add(0.0, 0.12 * sin(t * 0.35) * out, 0.0)
+    }
+
+    override fun draw(pen: Pen, t: Double, partial: Float) {
+        if (t < last) chest = BossBones.chest(boss).let { it.at.add(it.way.scale(0.1)) }
+        knees.draw(pen, t - BossFinale.KNEEL, 70.0)
+        torn.draw(pen, t - hit, 40.0)
+        ruin.draw(pen, t - last, 40.0)
+        // Чем ближе конец, тем выше поднимаются глыбы вокруг
+        floaters.draw(pen, t, 0.45 * smooth(36.0, hit.toDouble(), t) + 0.75 * smooth(hit.toDouble(), hit + 14.0, t), t - last, 1.2)
+        if (t in hit.toDouble()..last.toDouble()) {
+            val at = heart(t)
+            val grow = smooth(hit.toDouble(), hit + 5.0, t)
+            cords(pen, at, t)
+            // Белый свет сердца отдаёт цветом скалка
+            pen.tint = 0xFF7EF7EC.toInt()
+            voxels(pen, at, t, grow)
+            rays(pen, at, 3.4 * smooth(last - 12.0, last.toDouble(), t), 16, t * 0.12, GLARE, 0.09)
+            pen.tint = -1
+        }
+        // Из трещин тела бьёт свет
+        rays(pen, chest, 0.9 * smooth(50.0, 70.0, t) * (1 - smooth(hit.toDouble(), hit + 4.0, t)) + 2.2 * smooth(last - 9.0, last.toDouble(), t) * (if (t < last) 1.0 else 0.0), 13, phase + t * 0.03, GLARE, 0.08)
+        val blast = t - hit
+        if (blast >= 0) pillar(pen, floor, blast, GLARE, 0.7, 6.0, 12.0)
+        val over = t - last
+        if (over >= 0) {
+            val burst = Vec3(boss.x, floor.y + 3.75, boss.z)
+            debris(pen, floor, boss.bbHeight * 1.2, 54, 1.15, 0.27, over, phase) { if (it % 5 == 0) BONE else if (it % 5 == 1) ECHO else if (it % 5 == 2) STONE else STAIN }
+            debris(pen, floor.add(0.0, 0.02, 0.0), 5.4, 22, 1.5, 0.13, over, phase + 2) { ECHO }
+            pillar(pen, floor, over, GLARE, 1.7, 16.0, 22.0)
+            for (k in 0 until 6) {
+                val angle = phase + 2 * PI * k / 6
+                pillar(pen, floor.add(sin(angle) * 2.6, 0.0, cos(angle) * 2.6), over - 2 - k % 3 * 2, GLARE, 0.4, 7.0, 14.0)
+            }
+            if (over in 1.0..16.0) for (k in 0..1) {
+                val part = 1 - Math.pow(1 - over / 16, 2.0)
+                wheel(pen, if (k == 0) burst else floor.add(0.0, 0.3, 0.0), if (k == 0) Vec3(0.3, 1.0, 0.2).normalize() else UP, 1.2 + (if (k == 0) 4.5 else 9.0) * part, 0.3 * (1 - over / 16), 0.1, phase, GLARE, 32)
+            }
+        }
+    }
+
+    /** Жилы от сердца к груди: натягиваются и дрожат. */
+    private fun cords(pen: Pen, at: Vec3, t: Double) {
+        val pieces = 9
+        for (k in 0 until 4) {
+            val turn = phase + k * PI / 2
+            val out = Vec3(sin(turn), 0.0, cos(turn))
+            fun point(i: Int): Vec3 {
+                val s = i / pieces.toDouble()
+                val bend = sin(PI * s) * (0.35 + 0.08 * sin(t * 1.7 + k * 2 + s * 5))
+                return chest.lerp(at.subtract(0.0, 0.35, 0.0), s).add(out.scale(bend))
+            }
+            pen.lightAt(at)
+            for (i in 0 until pieces) pen.bar(point(i), point(i + 1), out, 0.13, 0.08, i * 0.25f, if ((t * 0.9 - i + k).toInt().mod(6) == 0) GLARE else RIBBON)
+        }
+    }
+
+    private fun voxels(pen: Pen, at: Vec3, t: Double, grow: Double) {
+        var throb = 0.0
+        for (beat in BossFinale.LOOSE_BEATS) if (t >= beat - 1) throb = maxOf(throb, exp(-Math.abs(t - beat) / 1.8))
+        val size = 0.105 * grow * (1 + 0.28 * throb + 0.35 * smooth(last - 5.0, last.toDouble(), t))
+        // Всегда лицом к тому, кто смотрит, только чуть покачивается
+        val look = Minecraft.getInstance().gameRenderer.mainCamera.position.subtract(at)
+        val spin = Math.atan2(look.z, look.x) - PI / 2 + 0.35 * sin(t * 0.16)
+        val a = Vec3(cos(spin), 0.0, sin(spin))
+        val c = Vec3(-sin(spin), 0.0, cos(spin))
+        pen.lightAt(at)
+        for ((y, line) in HEART.withIndex()) for ((x, mark) in line.withIndex()) {
+            if (mark == '.') continue
+            val deep = if (mark == '#') 2.0 else 1.15
+            val spot = at.add(a.scale((x - 3) * size * 2)).add(0.0, (2.5 - y) * size * 2, 0.0)
+            pen.box(spot, a.scale(size), UP.scale(size), c.scale(size * deep), (x + y) % 2 * 0.5f, if (mark == '#') (if (throb > 0.45) GLARE else ECHO) else STAIN)
+        }
+    }
+
+    private companion object {
+        /** Сердце спереди: край и середина. */
+        val HEART = listOf(".oo.oo.", "o##o##o", "o#####o", ".o###o.", "..o#o..", "...o...")
     }
 }

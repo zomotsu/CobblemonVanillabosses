@@ -2,6 +2,7 @@ package com.zomotsu.bossesmod.client
 
 import com.cobblemon.mod.common.client.CobblemonClient
 import com.mojang.blaze3d.vertex.PoseStack
+import com.zomotsu.bossesmod.battle.BossFinale
 import com.zomotsu.bossesmod.battle.BossPose
 import com.zomotsu.bossesmod.network.BossPosePayload
 import net.minecraft.client.Minecraft
@@ -38,6 +39,10 @@ object BossAnimations {
         val pose = payload.pose() ?: return
         // Вздрогнуть посреди своей атаки нельзя: рывок оборвался бы на полпути
         val current = playing[payload.boss]
+        if (pose == BossPose.PERISH) {
+            (boss as? Warden)?.sonicBoomAnimationState?.stop()
+            MoveEffects.onPerish(boss)
+        }
         if (pose != BossPose.HURT || current == null || boss.tickCount - current.start >= current.pose.length) {
             playing[payload.boss] = Playing(pose, payload.target, boss.tickCount)
         }
@@ -56,6 +61,9 @@ object BossAnimations {
         val t = (entity.tickCount + partialTick - current.start).toDouble()
         return if (t >= 0 && t < current.pose.length) current.pose to t else null
     }
+
+    /** Сколько тиков босс уже умирает; null — он жив. */
+    fun perish(entity: Entity, partialTick: Float = 0f): Double? = current(entity, partialTick)?.takeIf { it.first == BossPose.PERISH }?.second
 
     /** Сдвиг вперёд и вверх в блоках, наклон к цели и крен в градусах, растяжение по высоте. */
     private class Motion {
@@ -80,7 +88,7 @@ object BossAnimations {
         var forward = Vec3.directionFromRotation(0f, entity.yBodyRot)
         if (current != null) {
             val t = time - current.start
-            if (t < 0 || t >= current.pose.length || !entity.isAlive) {
+            if (t < 0 || t >= current.pose.length || !entity.isAlive && current.pose != BossPose.PERISH) {
                 playing.remove(entity.id)
                 if (current.pose == BossPose.SONIC && entity is Warden) entity.sonicBoomAnimationState.stop()
             } else {
@@ -324,6 +332,27 @@ object BossAnimations {
                 val fire = smooth(hit - 1, hit + 1, t) * (1 - smooth(hit + SonicShape.HOLD, hit + SonicShape.HOLD + 6, t))
                 motion.forward += -0.45 * fire + 0.5 * kick(t - WardenPoses.land(pose), 5.0)
                 motion.roll += fire * 1.3 * sin(t * 3.3)
+            }
+            // Колени и руки двигает WardenPoses
+            BossPose.PERISH -> {
+                val kneel = BossFinale.KNEEL.toDouble()
+                val last = BossFinale.END.toDouble()
+                val torn = smooth(hit - 3, hit + 1, t)
+                motion.forward -= 0.8 * smooth(0.0, 4.0, t) * (1 - 0.5 * smooth(6.0, kneel, t))
+                motion.pitch -= 9 * kick(t - 1, 4.0)
+                motion.roll += 5 * sin(t * 0.55) * smooth(2.0, 6.0, t) * (1 - smooth(kneel - 6, kneel, t))
+                motion.stretch *= 1 - 0.1 * kick(t - kneel, 4.0)
+                // Последние удары сердца сотрясают всё тело
+                for (beat in BossFinale.BEATS) {
+                    val push = kick(t - beat, 2.6)
+                    motion.size *= 1 + 0.05 * push
+                    motion.roll += 2.4 * push * sin(t * 2.9)
+                }
+                // Сердце тянет тело за собой вверх
+                motion.up += 0.9 * smooth(hit, last - 4, t)
+                motion.roll += torn * (0.8 + 1.6 * smooth(hit, last, t)) * sin(t * 3.4)
+                motion.size *= 1 + 0.12 * kick(t - hit, 5.0) + 0.07 * smooth(last - 8, last, t)
+                if (t >= last) motion.size = 0.001
             }
             BossPose.HURT -> {
                 val knock = exp(-t / 4.0) * (1 - exp(-t * 1.5)) * 1.4

@@ -9,6 +9,8 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexBuffer
 import com.mojang.blaze3d.vertex.VertexFormat
+import com.zomotsu.bossesmod.battle.BossFinale
+import com.zomotsu.bossesmod.battle.BossPose
 import com.zomotsu.bossesmod.battle.GroundScene
 import com.zomotsu.bossesmod.config.BossesConfig
 import net.minecraft.client.Minecraft
@@ -123,6 +125,11 @@ object SceneMood {
         flare = 0f; oldFlare = 0f
     }
 
+    /** Небо вспыхивает. */
+    fun flash() {
+        flare = 1f
+    }
+
     fun tick() {
         val minecraft = Minecraft.getInstance()
         val player = minecraft.player
@@ -130,10 +137,11 @@ object SceneMood {
         if (player == null || level == null) return reset()
         if (minecraft.isPaused) return
         ticks++
-        val found = if (!BossesConfig.BATTLE_SCENES.get() || CobblemonClient.battle == null) null
+        val battle = CobblemonClient.battle != null
+        val found = if (!BossesConfig.BATTLE_SCENES.get()) null
             else level.getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(40.0)) {
                 // Дракона держит сцена, ИИ у него не отключён
-                BossAnimations.isBoss(it) && (it.isNoAi || it is EnderDragon)
+                BossAnimations.isBoss(it) && (BossAnimations.perish(it)?.let { t -> t < BossFinale.END } ?: (battle && (it.isNoAi || it is EnderDragon)))
             }.minByOrNull { it.distanceToSqr(player) }
         if (found != null && (found !== boss || strength == 0f)) {
             boss = found
@@ -151,7 +159,10 @@ object SceneMood {
         // Кто ушёл далеко от арены, видит обычный мир
         val near = minecraft.gameRenderer.mainCamera.position.distanceTo(center) < tone.shells[0] - 3
         strength = (strength + if (found != null && near) 0.025f else -0.05f).coerceIn(0f, 1f)
-        val moment = found?.let(MoveEffects::beforeLanding)
+        // В финале свет проваливается дважды: сердце вырывается, потом лопается
+        val death = boss?.takeIf { !it.isRemoved }?.let { BossAnimations.perish(it) }?.toInt()
+        val moment = if (death != null) (if (death <= BossPose.PERISH.hitTick) BossPose.PERISH.hitTick else BossFinale.END) - death
+            else found?.let(MoveEffects::beforeLanding)
         dip += ((if (moment != null && moment in 1..13) 1f else 0f) - dip) * if (moment != null && moment > 0) 0.22f else 0.5f
         flare = if (moment != null && moment == 0) 1f else flare * 0.88f
         if (tone.storm && found != null && since(found, 0f) < 1f && GroundScene.storm(found)) flare = maxOf(flare, 0.7f)

@@ -4,6 +4,7 @@ import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
 import com.cobblemon.mod.common.util.party
 import com.zomotsu.bossesmod.CobblemonVanillaBosses
 import com.zomotsu.bossesmod.battle.BossBattleManager
+import com.zomotsu.bossesmod.battle.BossFinale
 import com.zomotsu.bossesmod.battle.BossAttacks
 import com.zomotsu.bossesmod.battle.DragonScene
 import com.zomotsu.bossesmod.battle.GroundScene
@@ -46,6 +47,7 @@ object BossEventListener {
     fun onServerTick(server: MinecraftServer) {
         BossBattleManager.tick()
         DragonScene.tick(server)
+        BossFinale.tick()
         GroundScene.tick()
         BossAttacks.tick()
         SceneParts.tick()
@@ -163,6 +165,7 @@ object BossEventListener {
     }
 
     fun onPlayerLoggedOut(player: ServerPlayer) {
+        BossFinale.onPlayerLeft(player)
         DragonScene.onPlayerLoggedOut(player)
         GroundScene.onPlayerLoggedOut(player)
         BossAttacks.onPlayerLoggedOut(player)
@@ -174,6 +177,7 @@ object BossEventListener {
     /** Умерла сущность; важна только смерть игрока посреди боя. */
     fun onLivingDeath(entity: LivingEntity) {
         val player = entity as? ServerPlayer ?: return
+        BossFinale.onPlayerLeft(player)
         val active = BossBattleManager.getActiveBattleByPlayer(player) ?: return
         BossBattleManager.forceEndBattleOnDisconnectOrUnload(active, healBoss = true, reason = "player_death")
     }
@@ -204,6 +208,7 @@ object BossEventListener {
     fun onEntityLeaveLevel(entity: Entity, level: Level) {
         if (level.isClientSide) return
         val boss = BossUtils.resolveBossEntity(entity) ?: return
+        BossFinale.onBossLeft(boss)
         val active = BossBattleManager.getActiveBattle(boss) ?: return
         BossBattleManager.forceEndBattleOnDisconnectOrUnload(active, healBoss = false, reason = "boss_leave_level")
     }

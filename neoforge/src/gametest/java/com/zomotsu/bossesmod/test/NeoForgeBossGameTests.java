@@ -122,7 +122,12 @@ public final class NeoForgeBossGameTests {
 
     @GameTest(template = EMPTY, batch = "victory_warden", timeoutTicks = 4000)
     public static void wardenVictory(GameTestHelper helper) {
-        BossGameTests.INSTANCE.victoryKillsBoss(helper, EntityType.WARDEN);
+        BossGameTests.INSTANCE.finaleKillsBoss(helper, EntityType.WARDEN, false);
+    }
+
+    @GameTest(template = EMPTY, batch = "victory_warden_leave", timeoutTicks = 4000)
+    public static void wardenVictoryThenLogout(GameTestHelper helper) {
+        BossGameTests.INSTANCE.finaleKillsBoss(helper, EntityType.WARDEN, true);
     }
 
     @GameTest(template = EMPTY, batch = "victory_ender_dragon", timeoutTicks = 4000)

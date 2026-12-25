@@ -8,6 +8,8 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexFormat
 import com.zomotsu.bossesmod.CobblemonVanillaBosses
+import com.zomotsu.bossesmod.battle.BossFinale
+import com.zomotsu.bossesmod.battle.BossPose
 import com.zomotsu.bossesmod.battle.MoveStyle
 import com.zomotsu.bossesmod.network.BossMovePayload
 import net.minecraft.client.Minecraft
@@ -21,6 +23,7 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon
 import net.minecraft.world.entity.boss.wither.WitherBoss
 import net.minecraft.world.entity.monster.ElderGuardian
+import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3f
 import kotlin.math.PI
@@ -329,6 +332,13 @@ object MoveEffects {
         fun goal(): Vec3 = target.boundingBox.center
     }
 
+    /** Босс, который умирает. */
+    private class Perish(val boss: LivingEntity) {
+        val shape = PerishShape(boss)
+        var ticks = 0
+    }
+
+    private val perishing = ArrayList<Perish>()
     private val moves = ArrayList<Move>()
     private val effects = ArrayList<Fx>()
     private val random = RandomSource.create()
@@ -340,11 +350,19 @@ object MoveEffects {
         moves.add(Move(boss, target, payload.style() ?: return, LOOKS[payload.look] ?: NORMAL, payload.hit))
     }
 
+    fun onPerish(boss: LivingEntity) {
+        if (boss !is Warden || perishing.any { it.boss === boss }) return
+        val perish = Perish(boss)
+        perishing.add(perish)
+        SolidEffects.add(perish.shape)
+    }
+
     /** Сколько тиков осталось до удара босса; меньше нуля — удар уже был, null — он сейчас не бьёт. */
     fun beforeLanding(boss: LivingEntity): Int? = moves.lastOrNull { it.boss === boss }?.let { it.land - it.ticks }
 
     fun reset() {
         moves.clear()
+        perishing.clear()
         effects.clear()
         SolidEffects.reset()
         CameraShake.reset()
@@ -359,6 +377,11 @@ object MoveEffects {
         effects.forEach { it.tick() }
         SolidEffects.tick()
         CameraShake.tick()
+        perishing.removeIf { perish ->
+            perish.ticks++
+            play(perish)
+            perish.ticks > BossFinale.END + 46
+        }
         moves.removeIf { move ->
             move.ticks++
             if (move.boss.isRemoved) return@removeIf true
@@ -403,6 +426,65 @@ object MoveEffects {
 
     private fun smoke(look: Look, at: Vec3, speed: Vec3, size: Float, life: Int, alpha: Float = 0.5f) =
         add(Bit(life, Layer.COVER, look, SMOKE, 8, at, speed, size * 0.5f, size, 0.55f, 1f, -0.004f, 0.88f, alpha, roll(), (random.nextFloat() - 0.5f) * 0.05f))
+
+    /** Глыбы, сердце и столбы рисует [PerishShape]; здесь вспышки, утекающий свет и души, которые Варден отпускает. */
+    private fun play(perish: Perish) {
+        val t = perish.ticks
+        val boss = perish.boss
+        val look = LOOKS.getValue("sculk")
+        val hit = BossPose.PERISH.hitTick
+        val floor = Vec3(boss.x, boss.y + 0.15, boss.z)
+        val up = Vec3(0.0, 1.0, 0.0)
+        val chest = if (t < BossFinale.END) BossBones.chest(boss).at else floor.add(0.0, 1.6, 0.0)
+        val heart = perish.shape.heart(t.toDouble())
+        when (t) {
+            BossFinale.KNEEL -> {
+                CameraShake.kick(floor, 2f)
+                add(Ring(12, look, { floor }, up, 0.5f, 3.5f, 0.6f, 0.6f))
+                repeat(count(16)) { chip(floor.add(random.nextGaussian() * 0.7, 0.1, random.nextGaussian() * 0.7), 0.13) }
+            }
+            hit -> {
+                CameraShake.kick(chest, 3.6f)
+                flash(look, chest, 3.4f)
+                for (i in 0..2) add(Ring(14 + i * 4, look, { chest }, if (i == 0) up else direction(), 0.3f, 3.4f + i, 0.5f, 0.9f))
+                repeat(count(34)) { bit(look, chest, direction().scale(0.2 + random.nextDouble() * 0.3), 0.3f, 20, 0.92f) }
+            }
+            BossFinale.END -> {
+                CameraShake.kick(heart, 5f)
+                SceneMood.flash()
+                flash(look, heart, 5f)
+                flash(look, floor.add(0.0, 1.8, 0.0), 4f)
+                add(Ring(22, look, { heart }, Minecraft.getInstance().gameRenderer.mainCamera.position.subtract(heart), 0.4f, 6f, 0.9f, 1f))
+                add(Ring(30, look, { floor }, up, 0.6f, 15f, 1.5f, 1f, 0.02f))
+                repeat(count(60)) { bit(look, heart, direction().scale(0.15 + random.nextDouble() * 0.45), 0.3f + random.nextFloat() * 0.2f, 24 + random.nextInt(14), 0.92f) }
+                repeat(count(20)) { smoke(look, floor.add(random.nextGaussian(), 0.4 + random.nextDouble() * 2.6, random.nextGaussian()), direction().scale(0.08), 1.8f, 30, 0.45f) }
+            }
+        }
+        if (t in BossFinale.BEATS) {
+            CameraShake.kick(chest, 0.8f + t * 0.012f)
+            flash(look, chest, 0.9f + t * 0.014f)
+            add(Ring(12, look, { floor }, up, 0.6f, 2.4f + t * 0.05f, 0.5f, 0.75f))
+        }
+        if (t in BossFinale.LOOSE_BEATS) {
+            CameraShake.kick(heart, 1.5f)
+            flash(look, heart, 2f)
+            add(Ring(12, look, { floor }, up, 0.6f, 6.5f, 0.6f, 0.7f))
+            add(Ring(9, look, { age -> heart.add(0.0, age * 0.02, 0.0) }, Minecraft.getInstance().gameRenderer.mainCamera.position.subtract(heart), 0.4f, 2.2f, 0.4f, 0.8f))
+        }
+        // Свет сочится из трещин, всё сильнее
+        if (t in 30 until BossFinale.END) repeat(count(1 + t / 24)) {
+            val angle = random.nextDouble() * 2 * PI
+            val at = floor.add(sin(angle) * 0.75, 0.2 + random.nextDouble() * 2.2, cos(angle) * 0.75)
+            bit(look, at, Vec3(sin(angle) * 0.03, 0.04 + random.nextDouble() * 0.05, cos(angle) * 0.03), 0.2f, 18, 0.97f)
+        }
+        if (t in hit until BossFinale.END) glow(look, heart, 1.5f, 3, 0.25f, 0.6f)
+        // Души уходят вверх широкой спиралью
+        if (t in BossFinale.END + 2..BossFinale.END + 34) repeat(count(3)) {
+            val angle = t * 0.45 + it * 2.1 + random.nextDouble() * 0.5
+            val away = 0.6 + random.nextDouble() * 2.4
+            bit(look, floor.add(sin(angle) * away, random.nextDouble() * 1.2, cos(angle) * away), Vec3(cos(angle) * 0.07, 0.16 + random.nextDouble() * 0.12, -sin(angle) * 0.07), 0.34f, 34, 0.985f)
+        }
+    }
 
     private fun play(move: Move) {
         val t = move.ticks
