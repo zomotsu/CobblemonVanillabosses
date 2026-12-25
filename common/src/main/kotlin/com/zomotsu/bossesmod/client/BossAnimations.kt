@@ -183,6 +183,45 @@ object BossAnimations {
                 val beats = kick(t - hit + 16, 3.0) + kick(t - hit + 8, 3.0)
                 motion.size *= 1 + 0.045 * beats + 0.12 * smooth(hit - 4, hit, t) * (1 - smooth(hit + 8, end, t))
             }
+            // Головы и позвоночник двигает WitherPoses
+            BossPose.VORTEX -> {
+                val gather = smooth(0.0, hit - 8, t) * (1 - smooth(hit - 2, hit, t))
+                val burst = smooth(hit - 2, hit + 1, t) * (1 - smooth(hit + 16, end, t))
+                motion.forward += -0.5 * gather + 0.6 * burst
+                motion.pitch += -12 * gather + 13 * burst
+                motion.roll += gather * gather * 1.8 * sin(t * 2.7)
+            }
+            BossPose.SPIT -> {
+                val back = smooth(0.0, hit - 6, t) * (1 - smooth(hit - 4, hit, t))
+                val spit = smooth(hit - 4, hit, t) * (1 - smooth(hit + 7, end, t))
+                motion.forward += -0.7 * back + 1.0 * spit
+                motion.up += 0.4 * back
+                motion.pitch += -20 * back + 22 * spit
+            }
+            BossPose.UPROOT -> {
+                val dig = smooth(0.0, 9.0, t) * (1 - smooth(11.0, 18.0, t))
+                val pull = smooth(11.0, 18.0, t) * (1 - smooth(37.0, 43.0, t))
+                val slam = smooth(37.0, 43.0, t) * (1 - smooth(50.0, end, t))
+                motion.up += -0.35 * dig + 0.9 * pull + 0.1 * slam
+                motion.pitch += 24 * dig - 18 * pull + 26 * slam
+                motion.forward += 0.3 * dig - 0.5 * pull + 0.8 * slam
+                motion.roll += pull * 2.2 * sin(t * 2.4)
+            }
+            BossPose.WEAVE -> {
+                val fold = smooth(0.0, 9.0, t) * (1 - smooth(hit - 3, hit, t))
+                val open = smooth(hit - 3, hit + 1, t) * (1 - smooth(hit + 10, end, t))
+                motion.forward += -0.4 * fold + 0.8 * open
+                motion.pitch += 8 * fold - 16 * open
+                motion.up += 0.55 * fold + 0.3 * open
+                motion.size *= 1 - 0.05 * fold + 0.08 * open
+            }
+            BossPose.CROWN -> {
+                val rise = smooth(0.0, 14.0, t) * (1 - smooth(end - 12, end, t))
+                val beat = kick(t - hit, 5.0)
+                motion.up += 0.6 * rise - 0.35 * beat
+                motion.pitch += -8 * rise * (1 - smooth(hit - 3, hit, t)) + 8 * beat
+                motion.size *= 1 + 0.12 * smooth(hit - 2, hit + 2, t) * (1 - smooth(end - 10, end, t))
+            }
             BossPose.SONIC -> if (entity is Warden) sonicBoom(entity, t)
             BossPose.HURT -> {
                 val knock = exp(-t / 4.0) * (1 - exp(-t * 1.5)) * 1.4

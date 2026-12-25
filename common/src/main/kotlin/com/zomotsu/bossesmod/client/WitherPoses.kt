@@ -1,0 +1,93 @@
+package com.zomotsu.bossesmod.client
+
+import com.zomotsu.bossesmod.battle.BossPose
+import com.zomotsu.bossesmod.client.SolidEffects.smooth
+import net.minecraft.client.model.geom.ModelPart
+import net.minecraft.util.Mth
+
+/** Движения костей Иссушителя: три головы, плечи, рёбра и хвост позвоночника. Наклон всего тела — в BossAnimations. */
+object WitherPoses {
+
+    private val PARTS = listOf("shoulders", "ribcage", "tail", "center_head", "right_head", "left_head")
+
+    fun fits(root: ModelPart) = PARTS.all(root::hasChild)
+
+    private fun rad(degrees: Double) = (degrees * Mth.DEG_TO_RAD).toFloat()
+
+    /**
+     * Голова отворачивается от своих дел к позе атаки. [down] — вниз, [inward] — к середине (у средней не нужно),
+     * [ahead] и [up] — сдвиг в пикселях модели.
+     */
+    private fun head(part: ModelPart, hand: Int, weight: Double, down: Double, inward: Double = 0.0, ahead: Double = 0.0, up: Double = 0.0, tilt: Double = 0.0) {
+        val w = weight.coerceIn(0.0, 1.0).toFloat()
+        part.xRot = Mth.lerp(w, part.xRot, 0f) + rad(down)
+        part.yRot = Mth.lerp(w, Mth.wrapDegrees(part.yRot * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD, 0f) + rad(inward * hand)
+        part.zRot += rad(tilt * hand)
+        part.z -= ahead.toFloat()
+        part.y -= up.toFloat()
+    }
+
+    fun apply(root: ModelPart, pose: BossPose?, t: Double) {
+        val shoulders = root.getChild("shoulders")
+        val ribs = root.getChild("ribcage")
+        val tail = root.getChild("tail")
+        val middle = root.getChild("center_head")
+        // Правая голова смотрит внутрь при повороте влево, левая — вправо
+        val sides = listOf(root.getChild("right_head") to -1, root.getChild("left_head") to 1)
+        // Игра не возвращает на место то, чего сама не двигает
+        shoulders.resetPose()
+        for (part in listOf(middle, sides[0].first, sides[1].first)) {
+            val home = part.initialPose
+            part.setPos(home.x, home.y, home.z)
+            part.zRot = 0f
+        }
+        for (part in listOf(ribs, tail)) { part.yRot = 0f; part.zRot = 0f }
+        if (pose == null) return
+        val hit = pose.hitTick.toDouble()
+        val end = pose.length.toDouble()
+        when (pose) {
+            BossPose.VORTEX -> {
+                val gather = smooth(0.0, hit - 8, t) * (1 - smooth(hit - 2, hit, t))
+                val burst = smooth(hit - 2, hit + 1, t) * (1 - smooth(hit + 16, end, t))
+                head(middle, 0, gather + burst, 14 * gather - 12 * burst, ahead = -1.5 * gather + 3 * burst, up = 1.5 * gather)
+                for ((part, hand) in sides) head(part, hand, gather + burst, 4 * gather - 8 * burst, 46 * gather - 24 * burst, 3 * gather + burst, tilt = 14 * gather - 16 * burst)
+                tail.xRot += rad(34 * gather - 40 * burst)
+                ribs.xRot += rad(6 * gather - 8 * burst)
+            }
+            BossPose.SPIT -> {
+                val back = smooth(0.0, hit - 6, t) * (1 - smooth(hit - 4, hit, t))
+                val spit = smooth(hit - 4, hit, t) * (1 - smooth(hit + 7, end, t))
+                head(middle, 0, back + spit, -34 * back + 6 * spit, ahead = -3 * back + 5 * spit, up = 1.5 * back)
+                for ((part, hand) in sides) head(part, hand, back + spit, -26 * back - 6 * spit, 34 * back - 12 * spit, -spit, tilt = -10 * back + 12 * spit)
+                tail.xRot += rad(30 * back - 52 * spit)
+            }
+            BossPose.UPROOT -> {
+                val dig = smooth(0.0, 9.0, t) * (1 - smooth(11.0, 18.0, t))
+                val pull = smooth(11.0, 18.0, t) * (1 - smooth(37.0, 43.0, t))
+                val slam = smooth(37.0, 43.0, t) * (1 - smooth(50.0, end, t))
+                val all = dig + pull + slam
+                head(middle, 0, all, 40 * dig - 42 * pull + 14 * slam, ahead = 2 * dig - pull + 3 * slam, up = -1.5 * dig + 1.5 * pull)
+                // Боковые головы смотрят каждая на свой корень
+                for ((part, hand) in sides) head(part, hand, all, 52 * dig - 30 * pull + 16 * slam, -26 * dig - 34 * pull + 16 * slam, 2 * dig + slam, tilt = 12 * dig - 20 * pull)
+                tail.xRot += rad(-44 * dig + 38 * pull - 48 * slam)
+                ribs.xRot += rad(-8 * dig + 8 * pull)
+            }
+            BossPose.WEAVE -> {
+                val fold = smooth(0.0, 9.0, t) * (1 - smooth(hit - 3, hit, t))
+                val open = smooth(hit - 3, hit + 1, t) * (1 - smooth(hit + 10, end, t))
+                head(middle, 0, fold + open, 58 * fold - 26 * open, ahead = 4 * fold, up = 1.5 * open)
+                for ((part, hand) in sides) head(part, hand, fold + open, 40 * fold - 18 * open, 50 * fold - 34 * open, 3 * fold, tilt = 16 * fold - 22 * open)
+                tail.xRot += rad(-34 * fold + 30 * open)
+                ribs.xRot += rad(10 * fold - 10 * open)
+            }
+            BossPose.CROWN -> {
+                val rise = smooth(0.0, 12.0, t) * (1 - smooth(hit - 3, hit, t))
+                val rule = smooth(hit - 3, hit, t) * (1 - smooth(end - 12, end, t))
+                head(middle, 0, rise + rule, -44 * rise + 12 * rule, up = 2 * rise + rule)
+                for ((part, hand) in sides) head(part, hand, rise + rule, -38 * rise + 8 * rule, 24 * rise - 26 * rule, up = 1.5 * rise + 2 * rule, tilt = -14 * rise + 12 * rule)
+                tail.xRot += rad(20 * rise - 14 * rule)
+            }
+            else -> Unit
+        }
+    }
+}

@@ -1,16 +1,21 @@
 package com.zomotsu.bossesmod.client
 
+import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
 import com.zomotsu.bossesmod.CobblemonVanillaBosses
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.LevelRenderer
 import net.minecraft.client.renderer.LightTexture
+import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.client.renderer.RenderType
 import net.minecraft.client.renderer.texture.OverlayTexture
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.phys.Vec3
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Крупные части атак: настоящая геометрия с текстурой. Рисуется обычными видами отрисовки игры, вместе с
@@ -19,10 +24,16 @@ import net.minecraft.world.phys.Vec3
 object SolidEffects {
 
     private fun texture(name: String) = ResourceLocation.fromNamespaceAndPath(CobblemonVanillaBosses.MODID, "textures/effect/$name.png")
-    private val WARDEN = texture("warden")
-    private val WARDEN_GLOW = texture("warden_glow")
 
-    /** Рядов в текстуре: лента, пятно, камень, кость, трещина, поросль. */
+    /** Своя текстура каждого босса и то, что в ней светится. */
+    enum class Sheet(name: String) {
+        WARDEN("warden"), WITHER("wither");
+
+        val body: RenderType = RenderType.entityCutoutNoCull(texture(name))
+        val glow: RenderType = RenderType.eyes(texture("${name}_glow"))
+    }
+
+    /** Рядов в текстуре Вардена: лента, пятно, камень, кость, трещина, поросль. */
     private const val ROWS = 8
     const val RIBBON = 0
     const val STAIN = 1
@@ -30,10 +41,21 @@ object SolidEffects {
     const val BONE = 3
     const val CRACK = 4
     const val CREEP = 5
+    /** Ряды Иссушителя: лента тени, песок душ, чёрный шип, кость, гниль, огонь душ, пустота, сфера. */
+    const val SHADE = 0
+    const val SAND = 1
+    const val SPIKE = 2
+    const val CHARRED = 3
+    const val ROT = 4
+    const val SOUL = 5
+    const val VOID = 6
+    const val ORB = 7
 
     /** Одна крупная форма атаки. Живёт [end] тиков. */
-    abstract class Shape(val boss: LivingEntity, val end: Int) {
+    abstract class Shape(val boss: LivingEntity, val end: Int, val sheet: Sheet = Sheet.WARDEN) {
         var age = 0
+        /** Готовые модели игры, если они нужны атаке. */
+        open fun models(buffers: MultiBufferSource, stack: PoseStack, t: Double, partial: Float) {}
         abstract fun draw(pen: Pen, t: Double, partial: Float)
     }
 
@@ -51,11 +73,19 @@ object SolidEffects {
         if (shapes.isEmpty()) return
         val buffers = Minecraft.getInstance().renderBuffers().bufferSource()
         // Тёмное тело освещает мир, прожилки светятся сами
-        for ((type, glow) in listOf(RenderType.entityCutoutNoCull(WARDEN) to false, RenderType.eyes(WARDEN_GLOW) to true)) {
-            val pen = Pen(buffers.getBuffer(type), camera, glow)
-            for (shape in shapes) shape.draw(pen, (shape.age + partialTick).toDouble(), partialTick)
-            buffers.endBatch(type)
+        for (sheet in Sheet.entries) {
+            val own = shapes.filter { it.sheet == sheet }
+            if (own.isEmpty()) continue
+            for ((type, glow) in listOf(sheet.body to false, sheet.glow to true)) {
+                val pen = Pen(buffers.getBuffer(type), camera, glow)
+                for (shape in own) shape.draw(pen, (shape.age + partialTick).toDouble(), partialTick)
+                buffers.endBatch(type)
+            }
         }
+        val stack = PoseStack()
+        stack.translate(-camera.x, -camera.y, -camera.z)
+        for (shape in shapes) shape.models(buffers, stack, (shape.age + partialTick).toDouble(), partialTick)
+        buffers.endBatch()
     }
 
     class Pen(private val buffer: VertexConsumer, private val camera: Vec3, private val glow: Boolean) {
@@ -79,6 +109,27 @@ object SolidEffects {
             corner(place.add(a).subtract(b), u + long, v, normal)
             corner(place.add(a).add(b), u + long, v + 1f / ROWS, normal)
             corner(place.subtract(a).add(b), u, v + 1f / ROWS, normal)
+        }
+
+        /** Гранёный шар. */
+        fun ball(at: Vec3, radius: Double, turn: Double, row: Int) {
+            val place = at.subtract(camera)
+            val v = row / ROWS.toFloat()
+            val around = 10
+            val rows = 6
+            fun way(i: Int, j: Int): Vec3 {
+                val yaw = turn + 2 * PI * i / around
+                val tilt = PI * j / rows
+                return Vec3(sin(yaw) * sin(tilt), cos(tilt), cos(yaw) * sin(tilt))
+            }
+            for (i in 0 until around) for (j in 0 until rows) {
+                val u = i * 0.2f
+                fun point(a: Int, b: Int) {
+                    val way = way(i + a, j + b)
+                    corner(place.add(way.scale(radius)), u + a * 0.2f, v + (j + b) / rows.toFloat() / ROWS, way)
+                }
+                point(0, 0); point(0, 1); point(1, 1); point(1, 0)
+            }
         }
 
         /** Кусок полосы на земле от [from] до [to]; [a] и [b] — полуширина на его концах. */

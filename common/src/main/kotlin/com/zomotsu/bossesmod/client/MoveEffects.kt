@@ -99,8 +99,12 @@ object MoveEffects {
         "fairy" to Look(PETAL, 1, 0xFFFFFF, 0xFFE0F0, 0xFF9CCB, 0xF25CA8, 0x9A2C78).heavy(0.004f),
         "flying" to Look(WISP, 8, 0xFFFFFF, 0xE8F8FF, 0xB8E0FF, 0x86B4E8, 0x5070B0).heavy(0f),
         "bug" to Look(SPARK, 1, 0xFBFFC0, 0xD8F04A, 0x9CCB2C, 0x5A8A1E, 0x2A4A10).heavy(0.01f),
-        "sculk" to Look(WISP, 8, 0xE8FFFF, 0x7CF5EA, 0x22C2C9, 0x0E6E82, 0x062A3C).heavy(-0.006f)
+        "sculk" to Look(WISP, 8, 0xE8FFFF, 0x7CF5EA, 0x22C2C9, 0x0E6E82, 0x062A3C).heavy(-0.006f),
+        "soul" to Look(WISP, 8, 0xF2FFFF, 0x9CF2FF, 0x3CC4EE, 0x1C6FC4, 0x0E2A5C).heavy(-0.01f)
     )
+    private val SOOT = Look(SMOKE, 8, 0x4A3A5C, 0x2E2438, 0x1C1624, 0x120E18, 0x08060C)
+    private val CHAR = Look(CHIP, 1, 0xA8A29C, 0x7A7674, 0x545256, 0x343236, 0x1A191C).heavy(0.04f)
+    private val SOIL = Look(CHIP, 1, 0x7A5E4A, 0x5E4636, 0x463428, 0x30231B, 0x1C140F).heavy(0.04f)
 
     private val SLATE = Look(CHIP, 1, 0xA8AEB8, 0x7A7F89, 0x565A63, 0x393C43, 0x1D1E23).heavy(0.04f)
 
@@ -316,7 +320,8 @@ object MoveEffects {
         fun way(): Vec3 = target.position().subtract(boss.position()).multiply(1.0, 0.0, 1.0).normalize()
 
         fun mouth(): Vec3 =
-            if (style >= MoveStyle.SONIC) BossBones.chest(boss).at
+            if (boss is WitherBoss) BossBones.heads(boss)[0].at
+            else if (style >= MoveStyle.SONIC) BossBones.chest(boss).at
             else if (boss is EnderDragon) boss.position().add(way().scale(7.5)).add(0.0, 1.2, 0.0)
             else boss.position().add(0.0, boss.bbHeight * 0.7, 0.0).add(way().scale(boss.bbWidth / 2 + 0.6))
 
@@ -459,6 +464,11 @@ object MoveEffects {
             MoveStyle.FISSURE -> fissure(move)
             MoveStyle.RIBS -> ribs(move)
             MoveStyle.HEART -> heart(move)
+            MoveStyle.HOLE -> hole(move)
+            MoveStyle.SKULL -> skull(move)
+            MoveStyle.ROOTS -> roots(move)
+            MoveStyle.SPHERE -> sphere(move)
+            MoveStyle.CROWN -> crown(move)
             MoveStyle.SURF -> surf(move)
             MoveStyle.PSYCHIC -> psychic(move)
             MoveStyle.SHARDS -> shards(move)
@@ -536,8 +546,8 @@ object MoveEffects {
         }
     }
 
-    private fun chip(at: Vec3, power: Double) =
-        bit(SLATE, at, direction().scale(power).add(0.0, power * 0.9, 0.0), 0.1f + random.nextFloat() * 0.14f, 16 + random.nextInt(8), 0.95f, random.nextFloat() * 0.5f)
+    private fun chip(at: Vec3, power: Double, look: Look = SLATE) =
+        bit(look, at, direction().scale(power).add(0.0, power * 0.9, 0.0), 0.1f + random.nextFloat() * 0.14f, 16 + random.nextInt(8), 0.95f, random.nextFloat() * 0.5f)
 
     /** Рёбра рисует [RibsShape]; здесь искры на поросли и души, которые Варден вырывает из цели себе в грудь. */
     private fun ribs(move: Move) {
@@ -597,6 +607,138 @@ object MoveEffects {
         }
     }
 
+    /** Искра по изогнутой дороге от [from] к [to]; концы могут двигаться. */
+    private fun stream(look: Look, from: Vec3, to: () -> Vec3, life: Int, size: Float, sway: Double, cell: Int = GLOW) {
+        val off = direction().scale(sway)
+        add(Bit(life, Layer.LIGHT, look, cell, if (cell == look.bit) look.frames else 1, from, Vec3.ZERO, size, size * 0.5f, 0.1f, 0.6f, alpha = 0.9f) { age ->
+            val part = (age / life).coerceIn(0f, 1f).toDouble()
+            from.lerp(to(), part * part).add(off.scale(sin(part * PI)))
+        })
+    }
+
+    /** Дыру и нити рисует [HoleShape]; здесь то, что в неё засасывает. */
+    private fun hole(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) holes[move] = HoleShape(move.boss, move.target, move.hit, move.land).also(SolidEffects::add)
+        val shape = holes[move] ?: return
+        if (t in 2..move.hit) {
+            repeat(count(4)) { stream(look, shape.center().add(direction().scale(1.6 + random.nextDouble())), shape::center, 10, 0.26f, 0.8, if (it == 0) look.bit else GLOW) }
+            if (t % 3 == 0) smoke(SOOT, shape.center().add(direction().scale(0.7)), Vec3.ZERO, 0.8f, 12, 0.5f)
+        }
+        if (t < move.land + 6) glow(look, shape.center(), 0.7f + 0.9f * (t / move.hit.toFloat()).coerceAtMost(1f), 3, 0.55f, 0.5f)
+        if (t == move.hit) {
+            flash(look, shape.center(), 1.2f)
+            add(Ring(12, look, { shape.center() }, move.way(), 0.4f, 2.6f, 0.5f, 0.9f))
+        }
+        if (t == move.land) impact(move, 0.7f)
+        // Нити тянут силу из цели обратно в дыру
+        if (t in move.land + 3..move.land + 12) repeat(count(4)) {
+            stream(look, move.goal().add(direction().scale(0.6)), shape::center, 9 + random.nextInt(4), 0.34f, 0.6, if (it == 0) look.bit else GLOW)
+        }
+        if (t == move.land + 15) flash(look, shape.center(), 0.6f)
+    }
+
+    /** Череп рисует [SkullShape]; здесь дым за ним и свет в глазницах. */
+    private fun skull(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) skulls[move] = SkullShape(move.boss, move.target, move.hit, move.land).also(SolidEffects::add)
+        val shape = skulls[move] ?: return
+        val at = shape.at(t.toDouble(), 1f)
+        if (t in 2..move.hit) repeat(count(3)) { stream(look, at.add(direction().scale(1.7)), { shape.at(shape.age.toDouble(), 1f) }, 9, 0.24f, 0.6, if (it == 0) look.bit else GLOW) }
+        if (t < move.land) {
+            glow(look, at, 0.8f + 0.9f * (t / move.hit.toFloat()).coerceAtMost(1f), 3, 0.5f, 0.55f)
+            for (eye in shape.eyes(t.toDouble())) add(Bit(3, Layer.LIGHT, look, CORE, 1, eye, Vec3.ZERO, 0.17f, 0.12f, 0.05f, 0.2f))
+        }
+        if (t == move.hit) flash(look, move.mouth(), 1.1f)
+        if (t in move.hit..move.land) {
+            // Дым остаётся позади и не закрывает сам череп
+            if (t > move.hit + 4) {
+                val behind = shape.at(t - 4.0, 1f)
+                repeat(count(2)) { smoke(SOOT, behind.add(direction().scale(0.3)), direction().scale(0.02), 0.9f, 18, 0.45f) }
+            }
+            repeat(count(2)) { bit(look, at.add(direction().scale(0.4)), direction().scale(0.04), 0.28f, 14) }
+        }
+        if (t == move.land) {
+            impact(move, 0.8f)
+            repeat(count(14)) { chip(move.goal(), 0.28, CHAR) }
+            repeat(count(8)) { smoke(SOOT, move.goal().add(direction().scale(0.6)), direction().scale(0.09), 1.6f, 26, 0.6f) }
+        }
+    }
+
+    /** Корни рисует [RootsShape]; здесь песок, капли гнили и пузыри в луже. */
+    private fun roots(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) roots[move] = RootsShape(move.boss, move.target, move.hit, move.land).also(SolidEffects::add)
+        val shape = roots[move] ?: return
+        for (foot in shape.feet) {
+            if (t in 4..20) repeat(count(3)) { chip(foot.add(direction().multiply(0.6, 0.1, 0.6)), if (t in 12..15) 0.24 else 0.1, SOIL) }
+            if (t in 11..18) smoke(SOOT, foot.add(direction().scale(0.4)), Vec3(0.0, 0.07, 0.0), 1.2f, 20, 0.45f)
+            if (t in 6..14 && t % 2 == 0) stream(look, move.mouth(), { foot }, 8, 0.24f, 0.3, look.bit)
+        }
+        if (t in 16..move.land + 6) for (k in 0..1) repeat(count(1)) { bit(look, shape.point(k, 0.35 + random.nextDouble() * 0.65), Vec3(0.0, -0.02, 0.0), 0.2f, 14, 0.97f) }
+        if (t in 16 until move.land) for (k in 0..1) glow(look, shape.point(k, 1.0), 0.55f, 3, 0.5f, 0.5f)
+        if (t == move.land) {
+            impact(move, 0.75f)
+            repeat(count(18)) { bit(look, move.goal(), direction().scale(0.24).add(0.0, 0.16, 0.0), 0.3f, 20, 0.95f) }
+            repeat(count(12)) { chip(move.goal(), 0.26, CHAR) }
+        }
+        if (t in move.land + 3..move.land + 23) repeat(count(1)) {
+            val angle = random.nextDouble() * 2 * PI
+            val away = random.nextDouble() * 1.6
+            bit(look, Vec3(move.target.x + sin(angle) * away, move.target.y + 0.15, move.target.z + cos(angle) * away), Vec3(0.0, 0.05, 0.0), 0.22f, 14, 0.98f)
+        }
+    }
+
+    /** Сферу и нити рисует [SphereShape]. */
+    private fun sphere(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) spheres[move] = SphereShape(move.boss, move.target, move.hit, move.land).also(SolidEffects::add)
+        val shape = spheres[move] ?: return
+        val at = shape.at(t.toDouble(), 1f)
+        if (t < move.land) glow(look, at, 0.6f + 1.0f * (t / move.hit.toFloat()).coerceAtMost(1f), 3, 0.45f, 0.6f)
+        if (t in 4 until move.hit) for (head in BossBones.heads(move.boss)) {
+            glow(look, head.at, 0.4f, 3, 0.4f, 0.5f)
+            repeat(count(1)) { stream(look, head.at, { shape.at(shape.age.toDouble(), 1f) }, 7, 0.24f, 0.25, look.bit) }
+        }
+        if (t == move.hit) {
+            flash(look, at, 1.3f)
+            add(Ring(11, look, { at }, move.way(), 0.4f, 1.8f, 0.35f, 0.9f))
+        }
+        if (t in move.hit..move.land) {
+            repeat(count(5)) { bit(look, at.add(direction().scale(0.45)), direction().scale(0.05), 0.3f, 13) }
+            add(Ring(7, look, { at }, move.way(), 0.7f, 0.2f, 0.22f, 0.8f))
+        }
+        if (t == move.land) impact(move, 0.9f)
+    }
+
+    /** Корону рисует [CrownShape]. */
+    private fun crown(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) crowns[move] = CrownShape(move.boss, move.hit).also(SolidEffects::add)
+        val shape = crowns[move] ?: return
+        val middle = shape.middle(t.toDouble())
+        if (t in 2 until move.hit) for (head in BossBones.heads(move.boss)) repeat(count(1)) {
+            stream(look, head.at, { shape.middle(shape.age.toDouble()) }, 10, 0.26f, 0.5, look.bit)
+        }
+        if (t < move.hit + 12) glow(look, middle, 1.4f, 3, 0.6f, 0.35f)
+        if (t == move.hit) {
+            flash(look, middle, 1.5f)
+            repeat(2) { i -> add(Ring(14 + i * 4, look, { middle.add(0.0, -0.4 * i, 0.0) }, Vec3(0.0, 1.0, 0.0), 1.2f, 4.6f + i, 0.6f, 0.9f)) }
+            repeat(count(14)) { smoke(SOOT, middle.add(direction().multiply(1.4, 0.3, 1.4)), Vec3(0.0, -0.09, 0.0), 1.2f, 24, 0.55f) }
+        }
+        if (t in move.hit..move.hit + 14) repeat(count(3)) { bit(look, move.boss.boundingBox.center.add(direction().scale(1.4)), Vec3(0.0, 0.1, 0.0), 0.3f, 14) }
+    }
+
+    private val holes = java.util.WeakHashMap<Move, HoleShape>()
+    private val skulls = java.util.WeakHashMap<Move, SkullShape>()
+    private val roots = java.util.WeakHashMap<Move, RootsShape>()
+    private val spheres = java.util.WeakHashMap<Move, SphereShape>()
+    private val crowns = java.util.WeakHashMap<Move, CrownShape>()
     private val fissures = java.util.WeakHashMap<Move, FissureShape>()
     private val ribs = java.util.WeakHashMap<Move, RibsShape>()
 

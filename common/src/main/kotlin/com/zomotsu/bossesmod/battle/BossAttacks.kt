@@ -57,13 +57,25 @@ object BossAttacks {
         MoveStyle.JAWS to MoveStyle.RIBS, MoveStyle.AURA to MoveStyle.HEART
     )
 
+    /** Иссушитель бьёт головами, рёбрами и костями из песка душ. */
+    private fun wither(style: MoveStyle, type: String): MoveStyle = when (style) {
+        MoveStyle.RINGS -> MoveStyle.HOLE
+        MoveStyle.BALL -> when (type) {
+            "poison", "ground" -> MoveStyle.ROOTS
+            "fighting" -> MoveStyle.SPHERE
+            else -> MoveStyle.SKULL
+        }
+        MoveStyle.AURA -> MoveStyle.CROWN
+        else -> style
+    }
+
     /** Чем бьёт атака, видно и игроку без этого мода на клиенте: ему сервер шлёт обычные частицы. */
     private val PARTICLES = mapOf(
         "ghost" to ParticleTypes.WITCH, "dark" to ParticleTypes.SMOKE, "poison" to ParticleTypes.ITEM_SLIME,
         "fighting" to ParticleTypes.END_ROD, "ice" to ParticleTypes.SNOWFLAKE, "water" to ParticleTypes.SPLASH,
         "psychic" to ParticleTypes.WITCH, "rock" to ParticleTypes.CRIT, "steel" to ParticleTypes.FIREWORK,
         "dragon" to ParticleTypes.DRAGON_BREATH, "fire" to ParticleTypes.FLAME, "electric" to ParticleTypes.ELECTRIC_SPARK,
-        "grass" to ParticleTypes.HAPPY_VILLAGER, "sculk" to ParticleTypes.SCULK_SOUL
+        "grass" to ParticleTypes.HAPPY_VILLAGER, "sculk" to ParticleTypes.SCULK_SOUL, "soul" to ParticleTypes.SOUL_FIRE_FLAME
     )
 
     /** Кусок земли: летит по [path] (номер тика жизни -> место), крутится и исчезает через [life] тиков. */
@@ -118,8 +130,15 @@ object BossAttacks {
             move.damageCategory == DamageCategories.STATUS -> MoveStyle.AURA
             else -> STYLES[move.name] ?: if (move.damageCategory == DamageCategories.PHYSICAL) MoveStyle.JAWS
                 else if (type == "fire") MoveStyle.BREATH else MoveStyle.BEAM
-        }.let { if (boss is Warden) WARDEN[it] ?: it else it }
-        val look = if (boss is Warden && (style in WARDEN.values || type in setOf("normal", "dark"))) "sculk" else type
+        }.let {
+            when (boss) {
+                is Warden -> WARDEN[it] ?: it
+                is WitherBoss -> wither(it, type)
+                else -> it
+            }
+        }
+        val look = if (boss is Warden && (style in WARDEN.values || type in setOf("normal", "dark"))) "sculk"
+            else if (style == MoveStyle.SPHERE) "soul" else if (style == MoveStyle.CROWN) "dark" else type
         val pose = when {
             style == MoveStyle.AURA -> BossPose.AURA
             style == MoveStyle.JAWS -> BossPose.LUNGE
@@ -128,6 +147,11 @@ object BossAttacks {
             style == MoveStyle.FISSURE -> BossPose.POUND
             style == MoveStyle.RIBS -> BossPose.CLAMP
             style == MoveStyle.HEART -> BossPose.HEART
+            style == MoveStyle.HOLE -> BossPose.VORTEX
+            style == MoveStyle.SKULL -> BossPose.SPIT
+            style == MoveStyle.ROOTS -> BossPose.UPROOT
+            style == MoveStyle.SPHERE -> BossPose.WEAVE
+            style == MoveStyle.CROWN -> BossPose.CROWN
             boss is ElderGuardian && style == MoveStyle.BEAM -> BossPose.LONG_SHOOT
             else -> BossPose.SHOOT
         }
@@ -311,6 +335,39 @@ object BossAttacks {
                 // Вспыхивают усики на голове
                 show.level.broadcastEntityEvent(show.boss, 61.toByte())
             }
+            MoveStyle.HOLE -> {
+                if (t == 2) sound(show, mouth, SoundEvents.RESPAWN_ANCHOR_CHARGE, 2f, 0.5f)
+                if (t == hit) {
+                    sound(show, mouth, SoundEvents.WITHER_SHOOT, 2f, 0.5f)
+                    sound(show, mouth, SoundEvents.ENDERMAN_TELEPORT, 2f, 0.5f)
+                }
+                if (t == show.land + 5) sound(show, goal(show), SoundEvents.SOUL_ESCAPE.value(), 3f, 0.6f)
+            }
+            MoveStyle.SKULL -> {
+                if (t == 2) sound(show, mouth, SoundEvents.WITHER_AMBIENT, 1.5f, 0.6f)
+                if (t == hit) sound(show, mouth, SoundEvents.WITHER_SHOOT, 2f, 0.6f)
+                if (t == show.land) sound(show, goal(show), SoundEvents.EVOKER_FANGS_ATTACK, 2f, 0.6f)
+            }
+            MoveStyle.ROOTS -> {
+                if (t == 4 || t == 9) sound(show, show.boss.position(), SoundEvents.SOUL_SAND_BREAK, 3f, 0.6f)
+                if (t == 13) {
+                    sound(show, show.boss.position(), SoundEvents.BONE_BLOCK_BREAK, 3f, 0.5f)
+                    sound(show, mouth, SoundEvents.WITHER_HURT, 1.2f, 0.6f)
+                }
+                if (t == show.land - 7) sound(show, mouth, SoundEvents.PLAYER_ATTACK_SWEEP, 3f, 0.5f)
+                if (t == show.land) {
+                    sound(show, goal(show), SoundEvents.BONE_BLOCK_BREAK, 3f, 0.6f)
+                    sound(show, goal(show), SoundEvents.SLIME_BLOCK_BREAK, 3f, 0.5f)
+                }
+            }
+            MoveStyle.SPHERE -> {
+                if (t in 4..18 && t % 5 == 4) sound(show, mouth, SoundEvents.SOUL_ESCAPE.value(), 3f, 0.7f + t * 0.03f)
+                if (t == hit) sound(show, mouth, SoundEvents.WITHER_SHOOT, 2f, 1.2f)
+            }
+            MoveStyle.CROWN -> {
+                if (t == 2) sound(show, mouth, SoundEvents.RESPAWN_ANCHOR_CHARGE, 2f, 0.5f)
+                if (t == hit) sound(show, mouth, SoundEvents.WITHER_AMBIENT, 2f, 0.5f)
+            }
             MoveStyle.QUAKE -> {
                 if (t == hit) stomp(show)
                 if (t in hit..hit + 14) quake(show, 1.5 + (t - hit) * MoveStyle.QUAKE_SPEED)
@@ -366,7 +423,7 @@ object BossAttacks {
 
     private fun impact(show: Show) {
         show.hit = true
-        if (show.style == MoveStyle.AURA || show.style == MoveStyle.HEART) return
+        if (show.style == MoveStyle.AURA || show.style == MoveStyle.HEART || show.style == MoveStyle.CROWN) return
         val at = goal(show)
         sound(show, at, SoundEvents.GENERIC_EXPLODE.value(), 1f, 1.2f)
         if (!Platform.get().canSend(show.viewer, BossMovePayload.TYPE)) {

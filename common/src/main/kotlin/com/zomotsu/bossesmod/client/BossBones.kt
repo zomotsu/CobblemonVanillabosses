@@ -1,8 +1,11 @@
 package com.zomotsu.bossesmod.client
 
 import net.minecraft.client.model.EntityModel
-import net.minecraft.client.model.WardenModel
+import net.minecraft.client.model.HierarchicalModel
+import net.minecraft.client.model.geom.ModelPart
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.boss.wither.WitherBoss
 import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.phys.Vec3
 import com.mojang.blaze3d.vertex.PoseStack
@@ -18,12 +21,13 @@ object BossBones {
     /** Точка на теле и куда она смотрит. */
     class Spot(val at: Vec3, val way: Vec3)
 
-    private class Seen(val offset: Vec3, val way: Vec3, val fists: List<Vec3>, val tick: Int)
+    /** Точки относительно ног босса: у Вардена грудь и кулаки, у Иссушителя рёбра и пасти (средняя, правая, левая). */
+    private class Seen(val spots: List<Spot>, val tick: Int)
 
-    private val chests = HashMap<Int, Seen>()
+    private val seen = HashMap<Int, Seen>()
     private val base = Matrix4f()
 
-    fun reset() = chests.clear()
+    fun reset() = seen.clear()
 
     /** До поворотов модели: начало координат у ног босса. */
     @JvmStatic
@@ -31,47 +35,74 @@ object BossBones {
         base.set(poseStack.last().pose())
     }
 
+    /** Кладёт движение атаки поверх позы модели. Зовётся и для второй оболочки Иссушителя, его брони. */
+    @JvmStatic
+    fun pose(entity: Entity, model: EntityModel<*>, partialTick: Float) {
+        val root = (model as? HierarchicalModel<*>)?.root() ?: return
+        val current = BossAnimations.current(entity, partialTick)
+        if (entity is Warden && wardenBody(root) != null) {
+            current?.let { (pose, t) -> WardenPoses.apply(root, pose, t) }
+        } else if (entity is WitherBoss && WitherPoses.fits(root)) {
+            WitherPoses.apply(root, current?.first, current?.second ?: 0.0)
+        }
+    }
+
+    // Чужая модель может быть устроена иначе, тогда работает запасной расчёт
+    private fun wardenBody(root: ModelPart): ModelPart? =
+        if (root.hasChild("bone") && root.getChild("bone").hasChild("body")) root.getChild("bone").getChild("body") else null
+
     /** Модель уже приняла позу этого кадра. */
     @JvmStatic
     fun capture(entity: LivingEntity, model: EntityModel<*>, poseStack: PoseStack, partialTick: Float) {
-        if (entity !is Warden || model !is WardenModel<*>) return
-        val root = model.root()
-        // Чужая модель может быть устроена иначе, тогда работает запасной расчёт
-        if (!root.hasChild("bone") || !root.getChild("bone").hasChild("body")) return
-        BossAnimations.current(entity, partialTick)?.let { (pose, t) -> WardenPoses.apply(root, pose, t) }
-        poseStack.pushPose()
-        root.translateAndRotate(poseStack)
-        root.getChild("bone").translateAndRotate(poseStack)
-        val body = root.getChild("bone").getChild("body")
-        body.translateAndRotate(poseStack)
+        pose(entity, model, partialTick)
+        val root = (model as? HierarchicalModel<*>)?.root() ?: return
         val home = Matrix4f(base).invert()
-        val matrix = Matrix4f(home).mul(poseStack.last().pose())
-        val fists = listOf("right_arm", "left_arm").filter(body::hasChild).map { name ->
+        /** Точка [x], [y], [z] (в пикселях модели) на части, до которой ведёт [path]. */
+        fun spot(path: List<ModelPart>, x: Float, y: Float, z: Float): Spot {
             poseStack.pushPose()
-            body.getChild(name).translateAndRotate(poseStack)
-            val fist = Matrix4f(home).mul(poseStack.last().pose()).transformPosition(Vector3f(0f, 26f / 16, 0f))
+            path.forEach { it.translateAndRotate(poseStack) }
+            val matrix = Matrix4f(home).mul(poseStack.last().pose())
             poseStack.popPose()
-            Vec3(fist)
+            return Spot(Vec3(matrix.transformPosition(Vector3f(x / 16, y / 16, z / 16))), Vec3(matrix.transformDirection(Vector3f(0f, 0f, -1f)).normalize()))
         }
-        poseStack.popPose()
-        // Между рёбрами, чуть впереди груди
-        val chest = matrix.transformPosition(Vector3f(0f, -4f / 16, -5f / 16))
-        val way = matrix.transformDirection(Vector3f(0f, 0f, -1f)).normalize()
-        if (!chest.isFinite || !way.isFinite) return
-        chests[entity.id] = Seen(Vec3(chest), Vec3(way), fists, entity.tickCount)
+        val body = if (entity is Warden) wardenBody(root) else null
+        val spots = when {
+            body != null -> {
+                val path = listOf(root, root.getChild("bone"), body)
+                // Между рёбрами, чуть впереди груди
+                listOf(spot(path, 0f, -4f, -5f)) + listOf("right_arm", "left_arm").filter(body::hasChild).map { spot(path + body.getChild(it), 0f, 26f, 0f) }
+            }
+            entity is WitherBoss && WitherPoses.fits(root) -> listOf(
+                spot(listOf(root, root.getChild("ribcage")), 1.5f, 5f, -2f), spot(listOf(root, root.getChild("center_head")), 0f, 1f, -5f),
+                spot(listOf(root, root.getChild("right_head")), -1f, 0f, -5f), spot(listOf(root, root.getChild("left_head")), -1f, 0f, -5f)
+            )
+            else -> return
+        }
+        if (spots.any { !it.at.length().isFinite() || !it.way.length().isFinite() }) return
+        seen[entity.id] = Seen(spots, entity.tickCount)
     }
 
-    /** Оба кулака. */
+    /** Свежие точки босса, если он в кадре. */
+    private fun fresh(boss: LivingEntity, count: Int): List<Spot>? =
+        seen[boss.id]?.takeIf { it.spots.size == count && boss.tickCount - it.tick in 0..5 }?.spots?.map { Spot(boss.position().add(it.at), it.way) }
+
+    /** Оба кулака Вардена. */
     fun fists(boss: LivingEntity): List<Vec3> {
-        val seen = chests[boss.id]
-        if (seen != null && seen.fists.size == 2 && boss.tickCount - seen.tick in 0..5) return seen.fists.map(boss.position()::add)
+        fresh(boss, 3)?.let { spots -> return spots.drop(1).map { it.at } }
         val way = Vec3.directionFromRotation(0f, boss.yBodyRot)
         return listOf(-0.8, 0.8).map { boss.position().add(way.scale(1.1)).add(-way.z * it, 0.0, way.x * it) }
     }
 
+    /** Пасти Иссушителя: средняя, правая, левая. */
+    fun heads(boss: LivingEntity): List<Spot> {
+        fresh(boss, 4)?.let { return it.drop(1) }
+        val way = Vec3.directionFromRotation(0f, boss.yBodyRot)
+        return listOf(0.0, 1.1, -1.1).map { Spot(boss.position().add(way.scale(0.6)).add(-way.z * it, if (it == 0.0) 2.9 else 2.5, way.x * it), way) }
+    }
+
+    /** Грудь Вардена или рёбра Иссушителя. */
     fun chest(boss: LivingEntity): Spot {
-        val seen = chests[boss.id]
-        if (seen != null && boss.tickCount - seen.tick in 0..5) return Spot(boss.position().add(seen.offset), seen.way)
+        seen[boss.id]?.takeIf { boss.tickCount - it.tick in 0..5 }?.spots?.first()?.let { return Spot(boss.position().add(it.at), it.way) }
         // Босс не в кадре: считаем по повороту тела
         val way = Vec3.directionFromRotation(0f, boss.yBodyRot)
         return Spot(boss.position().add(way.scale(0.35)).add(0.0, boss.bbHeight * 0.55, 0.0), way)

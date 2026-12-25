@@ -22,13 +22,13 @@ import kotlin.math.sin
 // Геометрия атак Вардена: скалк, глубинный сланец и рёбра, как у него самого
 
 /** Земля под точкой, чуть выше плиток боевой сцены. Если земли рядом нет — высота самой точки. */
-private fun ground(at: Vec3, near: Entity): Vec3 {
+internal fun ground(at: Vec3, near: Entity): Vec3 {
     val hit = near.level().clip(ClipContext(at.add(0.0, 1.2, 0.0), at.add(0.0, -4.0, 0.0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, near))
     return Vec3(at.x, (if (hit.type == HitResult.Type.MISS) at.y else hit.location.y) + 0.05, at.z)
 }
 
-/** Пятно скалка из плиток: расползается от середины и к [end] втягивается обратно. */
-private class Stain(val center: Vec3, val radius: Double, val count: Int, val phase: Double, val start: Double, val end: Double) {
+/** Пятно из плиток: расползается от середины и к [end] втягивается обратно. */
+internal class Stain(val center: Vec3, val radius: Double, val count: Int, val phase: Double, val start: Double, val end: Double, val row: Int = STAIN) {
     fun draw(pen: Pen, t: Double) {
         for (i in 0 until count) {
             val far = Math.sqrt(i / count.toDouble()) * radius
@@ -38,7 +38,7 @@ private class Stain(val center: Vec3, val radius: Double, val count: Int, val ph
             val half = (0.42 - far * 0.1).coerceAtLeast(0.2) * grown
             val spot = center.add(sin(angle) * far, i * 0.002, cos(angle) * far)
             pen.lightAt(spot.add(0.0, 0.3, 0.0))
-            pen.tile(spot, Vec3(0.0, 0.0, half), Vec3(half, 0.0, 0.0), i * 0.25f, 0.5f, STAIN)
+            pen.tile(spot, Vec3(0.0, 0.0, half), Vec3(half, 0.0, 0.0), if (row == STAIN) i * 0.25f else (i % 2) * 0.5f, 0.5f, row)
         }
     }
 }
