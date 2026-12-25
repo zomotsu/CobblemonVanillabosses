@@ -5,6 +5,7 @@ import net.minecraft.client.model.HierarchicalModel
 import net.minecraft.client.model.geom.ModelPart
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon
 import net.minecraft.world.entity.boss.wither.WitherBoss
 import net.minecraft.world.entity.monster.ElderGuardian
 import net.minecraft.world.entity.monster.warden.Warden
@@ -22,7 +23,7 @@ object BossBones {
     /** Точка на теле и куда она смотрит. */
     class Spot(val at: Vec3, val way: Vec3)
 
-    /** Точки относительно ног босса: у Вардена грудь и кулаки, у Иссушителя рёбра и пасти (средняя, правая, левая), у стража глаз и концы шипов. */
+    /** Точки относительно ног босса: у Вардена грудь и кулаки, у Иссушителя рёбра и пасти (средняя, правая, левая), у стража глаз и концы шипов, у Дракона пасть и глаза. */
     private class Seen(val spots: List<Spot>, val tick: Int)
 
     private val seen = HashMap<Int, Seen>()
@@ -59,15 +60,7 @@ object BossBones {
     fun capture(entity: LivingEntity, model: EntityModel<*>, poseStack: PoseStack, partialTick: Float) {
         pose(entity, model, partialTick)
         val root = (model as? HierarchicalModel<*>)?.root() ?: return
-        val home = Matrix4f(base).invert()
-        /** Точка [x], [y], [z] (в пикселях модели) на части, до которой ведёт [path]. */
-        fun spot(path: List<ModelPart>, x: Float, y: Float, z: Float, way: Vector3f = Vector3f(0f, 0f, -1f)): Spot {
-            poseStack.pushPose()
-            path.forEach { it.translateAndRotate(poseStack) }
-            val matrix = Matrix4f(home).mul(poseStack.last().pose())
-            poseStack.popPose()
-            return Spot(Vec3(matrix.transformPosition(Vector3f(x / 16, y / 16, z / 16))), Vec3(matrix.transformDirection(Vector3f(way)).normalize()))
-        }
+        fun spot(path: List<ModelPart>, x: Float, y: Float, z: Float, way: Vector3f = Vector3f(0f, 0f, -1f)) = spot(poseStack, path, x, y, z, way)
         val body = if (entity is Warden) wardenBody(root) else null
         val spots = when {
             body != null -> {
@@ -90,6 +83,24 @@ object BossBones {
             }
             else -> return
         }
+        remember(entity, spots)
+    }
+
+    /** Точка [x], [y], [z] (в пикселях модели) на части, до которой ведёт [path]. */
+    private fun spot(poseStack: PoseStack, path: List<ModelPart>, x: Float, y: Float, z: Float, way: Vector3f = Vector3f(0f, 0f, -1f)): Spot {
+        poseStack.pushPose()
+        path.forEach { it.translateAndRotate(poseStack) }
+        val matrix = Matrix4f(base).invert().mul(poseStack.last().pose())
+        poseStack.popPose()
+        return Spot(Vec3(matrix.transformPosition(Vector3f(x / 16, y / 16, z / 16))), Vec3(matrix.transformDirection(Vector3f(way)).normalize()))
+    }
+
+    /** Дракон рисует голову сам, без общей позы модели: между челюстями и оба глаза. */
+    @JvmStatic
+    fun captureDragon(entity: LivingEntity, head: ModelPart, poseStack: PoseStack) =
+        remember(entity, listOf(spot(poseStack, listOf(head), 0f, 6f, -21f), spot(poseStack, listOf(head), 5f, -3f, -11f), spot(poseStack, listOf(head), -5f, -3f, -11f)))
+
+    private fun remember(entity: LivingEntity, spots: List<Spot>) {
         if (spots.any { !it.at.length().isFinite() || !it.way.length().isFinite() }) return
         seen[entity.id] = Seen(spots, entity.tickCount)
     }
@@ -112,6 +123,14 @@ object BossBones {
         return listOf(0.0, 1.1, -1.1).map { Spot(boss.position().add(way.scale(0.6)).add(-way.z * it, if (it == 0.0) 2.9 else 2.5, way.x * it), way) }
     }
 
+    /** Глаза Дракона. */
+    fun eyes(boss: LivingEntity): List<Vec3> {
+        fresh(boss, 3)?.let { spots -> return spots.drop(1).map { it.at } }
+        val mouth = chest(boss)
+        val side = Vec3(-mouth.way.z, 0.0, mouth.way.x)
+        return listOf(-0.3, 0.3).map { mouth.at.add(side.scale(it)).add(0.0, 0.5, 0.0) }
+    }
+
     /** Концы двенадцати шипов стража и куда они торчат. */
     fun spikes(boss: LivingEntity): List<Spot> {
         fresh(boss, 13)?.let { return it.drop(1) }
@@ -122,11 +141,13 @@ object BossBones {
         }
     }
 
-    /** Грудь Вардена, рёбра Иссушителя или глаз стража. */
+    /** Грудь Вардена, рёбра Иссушителя, глаз стража или пасть Дракона. */
     fun chest(boss: LivingEntity): Spot {
         seen[boss.id]?.takeIf { boss.tickCount - it.tick in 0..5 }?.spots?.first()?.let { return Spot(boss.position().add(it.at), it.way) }
         // Босс не в кадре: считаем по повороту тела
         val way = Vec3.directionFromRotation(0f, boss.yBodyRot)
+        // Дракон летит в сторону, обратную своему углу
+        if (boss is EnderDragon) return Spot(boss.position().add(way.scale(-7.5)).add(0.0, 1.2, 0.0), way.scale(-1.0))
         return Spot(boss.position().add(way.scale(0.35)).add(0.0, boss.bbHeight * 0.55, 0.0), way)
     }
 }

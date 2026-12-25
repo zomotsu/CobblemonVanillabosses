@@ -31,7 +31,15 @@ enum class MoveStyle(private val land: Int) {
     /** Взгляд стража: клетка из призмариновых граней. */
     CAGE(42),
     /** Кристаллы с шипов стража. */
-    GEMS(42);
+    GEMS(42),
+    /** Драконий пульс: змей из пасти обвивает цель и бьёт головой. */
+    SERPENT(36),
+    /** Огнемёт Дракона: струя, вдох и конус пламени. */
+    BLAZE(38),
+    /** Психика Дракона: три кристалла Края и лучи из глаз. */
+    CRYSTALS(35),
+    /** Световая пушка Дракона: стальной шар раскрывается над целью и падает. */
+    COMET(37);
 
     fun landAfter(distance: Double): Int =
         if (this == QUAKE) Math.ceil((distance.coerceAtMost(15.0) - 1.5) / QUAKE_SPEED).toInt().coerceAtLeast(0) else land

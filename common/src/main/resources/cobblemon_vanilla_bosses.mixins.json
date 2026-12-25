@@ -28,6 +28,7 @@
     "client.BossBonesMixin",
     "client.BossShellMixin",
     "client.CameraShakeMixin",
+    "client.DragonModelMixin",
     "client.RaidBossPokemonRendererMixin"
   ],
   "injectors": {

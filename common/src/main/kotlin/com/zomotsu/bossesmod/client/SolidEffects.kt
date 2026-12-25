@@ -27,7 +27,7 @@ object SolidEffects {
 
     /** Своя текстура каждого босса и то, что в ней светится. */
     enum class Sheet(name: String, val rows: Int = 8, vararg val light: Int) {
-        WARDEN("warden", 8, GLARE), WITHER("wither", 10, DIRE, SOUL), GUARDIAN("guardian");
+        WARDEN("warden", 8, GLARE), WITHER("wither", 10, DIRE, SOUL), GUARDIAN("guardian"), DRAGON("dragon", 10, PULSE, FLARE, RIM);
 
         // Вода и лёд стража просвечивают
         val body: RenderType = if (name == "guardian") RenderType.entityTranslucent(texture(name)) else RenderType.entityCutoutNoCull(texture(name))
@@ -63,6 +63,18 @@ object SolidEffects {
     const val BEAM = 5
     const val GEM = 6
     const val GAZE = 7
+
+    /** Ряды Дракона: чешуя, рог, его энергия, огонь, лиловая кайма, стекло кристалла, стальная плита, дыхание, угли, камень Края. */
+    const val SCALE = 0
+    const val HORN = 1
+    const val PULSE = 2
+    const val FLARE = 3
+    const val RIM = 4
+    const val PINK = 5
+    const val PLATE = 6
+    const val BREATH = 7
+    const val EMBERS = 8
+    const val PALE = 9
 
     /** Одна крупная форма атаки. Живёт [end] тиков. */
     abstract class Shape(val boss: LivingEntity, val end: Int, val sheet: Sheet = Sheet.WARDEN) {

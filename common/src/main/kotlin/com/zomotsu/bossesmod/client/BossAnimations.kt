@@ -74,7 +74,8 @@ object BossAnimations {
         val current = playing[entity.id]
         val motion = Motion()
         val time = (entity.tickCount + partialTick).toDouble()
-        val inBattle = (entity as? Mob)?.isNoAi == true && CobblemonClient.battle != null
+        // В сцене у Дракона остаётся ИИ: его держит сервер
+        val inBattle = ((entity as? Mob)?.isNoAi == true || entity is EnderDragon) && CobblemonClient.battle != null
         if (inBattle && entity.isAlive) breathe(entity, time, motion)
         var forward = Vec3.directionFromRotation(0f, entity.yBodyRot)
         if (current != null) {
@@ -123,6 +124,10 @@ object BossAnimations {
                 motion.up = 0.2 * sin(time * 0.08)
                 motion.roll = 5 * sin(time * 0.05)
                 motion.stretch = 1 + 0.03 * sin(time * 0.16)
+            }
+            is EnderDragon -> {
+                motion.up = 0.3 * sin(time * 0.07)
+                motion.roll = 2.5 * sin(time * 0.045)
             }
         }
     }
@@ -272,6 +277,46 @@ object BossAnimations {
                     motion.forward -= 0.4 * recoil
                     motion.roll += (if (i % 2 == 0) 9 else -9) * recoil
                 }
+            }
+            // Шею, пасть и крылья двигает DragonPoses
+            BossPose.UNLEASH -> {
+                val land = DragonPoses.land(pose)
+                val back = smooth(0.0, hit - 7, t) * (1 - smooth(hit - 5, hit, t))
+                val out = smooth(hit - 5, hit, t) * (1 - smooth(hit + 16, hit + 24, t))
+                val lead = smooth(hit + 16, hit + 25, t) * (1 - smooth(land - 5, land, t))
+                motion.forward += -1.6 * back + 1.3 * out + 0.9 * kick(t - land, 6.0)
+                motion.up += 0.8 * back + 0.9 * lead - 0.8 * kick(t - land, 6.0)
+                motion.pitch += -10 * back + 7 * out - 6 * lead + 10 * kick(t - land, 6.0)
+                motion.roll += out * 0.8 * sin(t * 3.0)
+            }
+            BossPose.BLAZE -> {
+                val land = DragonPoses.land(pose)
+                val back = smooth(0.0, hit - 6, t) * (1 - smooth(hit - 4, hit, t))
+                val thin = smooth(hit - 4, hit, t) * (1 - smooth(land - 13, land - 7, t))
+                val breath = smooth(land - 13, land - 6, t) * (1 - smooth(land - 5, land - 2, t))
+                val full = smooth(land - 5, land - 2, t) * (1 - smooth(land + 11, end, t))
+                motion.forward += -1.2 * back + 0.4 * thin - 2.0 * breath + 1.6 * full
+                motion.up += 0.6 * back + 1.3 * breath - 0.4 * full
+                motion.pitch += -9 * back + 3 * thin - 14 * breath + 9 * full
+                motion.roll += full * 1.1 * sin(t * 3.1) * (1 - smooth(land + 8, land + 14, t))
+                motion.size *= 1 + 0.04 * breath
+            }
+            BossPose.STARE -> {
+                val land = DragonPoses.land(pose)
+                val gaze = smooth(0.0, 14.0, t) * (1 - smooth(land - 5, land, t))
+                val strain = smooth(land - 20, land - 9, t) * (1 - smooth(land - 5, land - 3, t))
+                motion.up += 0.9 * gaze + 0.5 * strain - 0.9 * kick(t - land, 7.0)
+                motion.forward += -0.5 * gaze + 1.2 * kick(t - land, 7.0)
+                motion.pitch += -6 * gaze - 4 * strain + 12 * kick(t - land, 7.0)
+                motion.roll += strain * 1.2 * sin(t * 3.2)
+            }
+            BossPose.HURL -> {
+                val land = DragonPoses.land(pose)
+                val tuck = smooth(0.0, hit - 8, t) * (1 - smooth(hit - 5, hit, t))
+                val fling = smooth(hit - 5, hit, t) * (1 - smooth(land - 6, land, t))
+                motion.up += -0.7 * tuck + 1.2 * fling - 1.1 * kick(t - land, 6.0)
+                motion.forward += -0.9 * tuck + 0.5 * fling + 0.9 * kick(t - land, 6.0)
+                motion.pitch += 9 * tuck - 11 * fling + 13 * kick(t - land, 6.0)
             }
             BossPose.SONIC -> if (entity is Warden) {
                 sonicBoom(entity, t)

@@ -75,6 +75,14 @@ object BossAttacks {
         MoveStyle.PSYCHIC to MoveStyle.CAGE, MoveStyle.SHARDS to MoveStyle.GEMS
     )
 
+    /** Дракон бьёт пастью и глазами. */
+    private fun dragon(style: MoveStyle, type: String): MoveStyle = when (style) {
+        MoveStyle.BREATH -> MoveStyle.BLAZE
+        MoveStyle.PSYCHIC -> MoveStyle.CRYSTALS
+        MoveStyle.BALL, MoveStyle.BEAM, MoveStyle.RINGS -> if (type == "dragon") MoveStyle.SERPENT else if (type == "steel") MoveStyle.COMET else style
+        else -> style
+    }
+
     /** Чем бьёт атака, видно и игроку без этого мода на клиенте: ему сервер шлёт обычные частицы. */
     private val PARTICLES = mapOf(
         "ghost" to ParticleTypes.WITCH, "dark" to ParticleTypes.SMOKE, "poison" to ParticleTypes.ITEM_SLIME,
@@ -145,6 +153,7 @@ object BossAttacks {
                 is Warden -> WARDEN[it] ?: it
                 is WitherBoss -> wither(it, type)
                 is ElderGuardian -> GUARDIAN[it] ?: it
+                is EnderDragon -> dragon(it, type)
                 else -> it
             }
         }
@@ -168,6 +177,10 @@ object BossAttacks {
             style == MoveStyle.TIDE -> BossPose.TIDE
             style == MoveStyle.CAGE -> BossPose.GAZE
             style == MoveStyle.GEMS -> BossPose.VOLLEY
+            style == MoveStyle.SERPENT -> BossPose.UNLEASH
+            style == MoveStyle.BLAZE -> BossPose.BLAZE
+            style == MoveStyle.CRYSTALS -> BossPose.STARE
+            style == MoveStyle.COMET -> BossPose.HURL
             else -> BossPose.SHOOT
         }
         val show = Show(player.serverLevel(), player, boss, target, style, look, pose)
@@ -441,6 +454,57 @@ object BossAttacks {
                 if (t in hit..hit + 21 && (t - hit) % 3 == 0) sound(show, mouth, SoundEvents.TRIDENT_THROW.value(), 1f, 1.5f)
                 if (t in hit + 8..hit + 29 && (t - hit - 8) % 3 == 0) sound(show, goal(show), SoundEvents.AMETHYST_BLOCK_HIT, 3f, 0.8f + (t - hit) * 0.02f)
                 if (t == show.land) sound(show, goal(show), SoundEvents.AMETHYST_CLUSTER_BREAK, 3f, 0.6f)
+            }
+            MoveStyle.SERPENT -> {
+                if (t == 2) sound(show, mouth, SoundEvents.ENDER_DRAGON_AMBIENT, 2f, 0.7f)
+                if (t == hit) {
+                    sound(show, mouth, SoundEvents.ENDER_DRAGON_SHOOT, 3f, 0.6f)
+                    sound(show, mouth, SoundEvents.ENDER_DRAGON_GROWL, 2f, 1.3f)
+                }
+                if (t in hit + 4..show.land - 14 && t % 5 == 0) sound(show, goal(show), SoundEvents.ENDER_DRAGON_FLAP, 2f, 1.3f)
+                // Змей шипит, замерев над целью
+                if (t == show.land - 11) sound(show, goal(show), SoundEvents.ENDER_DRAGON_AMBIENT, 2f, 1.6f)
+                if (t == show.land) {
+                    sound(show, goal(show), SoundEvents.DRAGON_FIREBALL_EXPLODE, 3f, 0.7f)
+                    sound(show, goal(show), SoundEvents.MACE_SMASH_GROUND_HEAVY, 3f, 0.7f)
+                }
+            }
+            MoveStyle.BLAZE -> {
+                if (t == 2) sound(show, mouth, SoundEvents.ENDER_DRAGON_AMBIENT, 2f, 0.6f)
+                if (t in 5..hit - 4 && t % 5 == 0) sound(show, mouth, SoundEvents.FIRECHARGE_USE, 1.5f, 0.6f)
+                if (t == hit) sound(show, mouth, SoundEvents.ENDER_DRAGON_SHOOT, 2f, 1.2f)
+                if (t in hit..show.land - 14 && t % 4 == 0) sound(show, mouth, SoundEvents.BLAZE_SHOOT, 1.5f, 1.1f)
+                // Вдох
+                if (t == show.land - 12) sound(show, mouth, SoundEvents.ENDER_DRAGON_FLAP, 3f, 0.5f)
+                if (t == show.land - 4) sound(show, mouth, SoundEvents.ENDER_DRAGON_GROWL, 3f, 1.2f)
+                if (t in show.land - 4..show.land + 8 && t % 3 == 0) sound(show, mouth, SoundEvents.BLAZE_SHOOT, 3f, 0.5f)
+                if (t == show.land) sound(show, goal(show), SoundEvents.DRAGON_FIREBALL_EXPLODE, 3f, 0.8f)
+                if (t in show.land + 8..show.land + 32 && t % 6 == 0) sound(show, goal(show), SoundEvents.FIRE_AMBIENT, 2f, 0.8f)
+            }
+            MoveStyle.CRYSTALS -> {
+                if (t == 2 || t == 6 || t == 10) sound(show, mouth, SoundEvents.AMETHYST_CLUSTER_PLACE, 3f, 0.6f + t * 0.03f)
+                if (t == 15 || t == 19 || t == 23) sound(show, goal(show), SoundEvents.RESPAWN_ANCHOR_CHARGE, 1.5f, 0.8f + t * 0.02f)
+                if (t == hit) sound(show, mouth, SoundEvents.ENDER_EYE_DEATH, 3f, 0.6f)
+                if (t in hit + 3..show.land - 12 && t % 4 == 0) sound(show, goal(show), SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.6f + (t - hit) * 0.04f)
+                if (t == show.land - 5) sound(show, mouth, SoundEvents.ENDER_DRAGON_FLAP, 3f, 0.6f)
+                if (t == show.land) {
+                    sound(show, goal(show), SoundEvents.GLASS_BREAK, 3f, 0.6f)
+                    sound(show, goal(show), SoundEvents.GENERIC_EXPLODE.value(), 3f, 0.7f)
+                }
+            }
+            MoveStyle.COMET -> {
+                if (t in 3..19 && t % 4 == 0) sound(show, mouth, SoundEvents.IRON_GOLEM_REPAIR, 1.5f, 0.8f + t * 0.02f)
+                if (t == hit) sound(show, mouth, SoundEvents.ENDER_DRAGON_SHOOT, 3f, 0.7f)
+                if (t == hit + 14) {
+                    sound(show, goal(show), SoundEvents.IRON_TRAPDOOR_OPEN, 3f, 0.6f)
+                    sound(show, goal(show), SoundEvents.BEACON_POWER_SELECT, 2f, 1.4f)
+                }
+                if (t == show.land - 9) sound(show, goal(show), SoundEvents.IRON_DOOR_CLOSE, 3f, 0.6f)
+                if (t == show.land) {
+                    sound(show, goal(show), SoundEvents.ANVIL_LAND, 2f, 0.5f)
+                    sound(show, goal(show), SoundEvents.DRAGON_FIREBALL_EXPLODE, 3f, 0.8f)
+                }
+                if (t in show.land + 6..show.land + 30 && t % 8 == 0) sound(show, goal(show), SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT, 2f, 0.7f)
             }
             MoveStyle.QUAKE -> {
                 if (t == hit) stomp(show)

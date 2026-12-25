@@ -323,8 +323,7 @@ object MoveEffects {
 
         fun mouth(): Vec3 =
             if (boss is WitherBoss) BossBones.heads(boss)[0].at
-            else if (style >= MoveStyle.SONIC || boss is ElderGuardian) BossBones.chest(boss).at
-            else if (boss is EnderDragon) boss.position().add(way().scale(7.5)).add(0.0, 1.2, 0.0)
+            else if (style >= MoveStyle.SONIC || boss is ElderGuardian || boss is EnderDragon) BossBones.chest(boss).at
             else boss.position().add(0.0, boss.bbHeight * 0.7, 0.0).add(way().scale(boss.bbWidth / 2 + 0.6))
 
         fun goal(): Vec3 = target.boundingBox.center
@@ -477,6 +476,10 @@ object MoveEffects {
             MoveStyle.TIDE -> tide(move)
             MoveStyle.CAGE -> cage(move)
             MoveStyle.GEMS -> gems(move)
+            MoveStyle.SERPENT -> serpent(move)
+            MoveStyle.BLAZE -> blaze(move)
+            MoveStyle.CRYSTALS -> crystals(move)
+            MoveStyle.COMET -> comet(move)
             MoveStyle.SURF -> surf(move)
             MoveStyle.PSYCHIC -> psychic(move)
             MoveStyle.SHARDS -> shards(move)
@@ -951,7 +954,161 @@ object MoveEffects {
     private val spheres = java.util.WeakHashMap<Move, SphereShape>()
     private val crowns = java.util.WeakHashMap<Move, CrownShape>()
     private val fissures = java.util.WeakHashMap<Move, FissureShape>()
+    private val serpents = java.util.WeakHashMap<Move, SerpentShape>()
+    private val blazes = java.util.WeakHashMap<Move, BlazeShape>()
+    private val crystals = java.util.WeakHashMap<Move, CrystalsShape>()
+    private val comets = java.util.WeakHashMap<Move, CometShape>()
     private val ribs = java.util.WeakHashMap<Move, RibsShape>()
+
+    /** Змея рисует [SerpentShape]; здесь искры из пасти, след головы и пыль. */
+    private fun serpent(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) serpents[move] = SerpentShape(move.boss, move.target, move.hit, move.land).also(SolidEffects::add)
+        val shape = serpents[move] ?: return
+        if (t < move.hit) {
+            repeat(count(6)) { stream(look, move.mouth().add(direction().scale(2.2 + random.nextDouble())), move::mouth, 10, 0.3f, 0.9, if (it < 2) look.bit else GLOW) }
+            glow(look, move.mouth(), 1.0f + 1.6f * t / move.hit, 3, 0.5f, 0.6f)
+        }
+        if (t == move.hit) {
+            flash(look, move.mouth(), 3f)
+            add(Ring(12, look, { move.mouth() }, move.way(), 0.5f, 4f, 0.6f, 0.9f))
+            CameraShake.kick(move.goal(), 1.8f)
+        }
+        if (t in move.hit..move.hit + 16) repeat(count(4)) { bit(look, move.mouth(), move.way().scale(0.25).add(direction().scale(0.12)), 0.34f, 14) }
+        if (t in move.hit..move.land) {
+            val at = shape.head(t.toDouble())
+            glow(look, at, 1.7f, 3, 0.5f, 0.5f)
+            repeat(count(4)) { bit(look, at.add(direction().scale(0.6)), direction().scale(0.05), 0.3f, 14) }
+            // Тело трётся о воздух вокруг цели
+            if (t % 6 == 0) CameraShake.kick(move.goal(), 0.7f)
+        }
+        if (t in move.land - 11..move.land - 4) repeat(count(3)) { stream(look, shape.head(t.toDouble()).add(direction().scale(2.0)), { shape.head(shape.age.toDouble()) }, 7, 0.26f, 0.4) }
+        if (t == move.land) {
+            blast(move, 1.5f)
+            repeat(count(24)) { bit(look, move.goal(), direction().scale(0.4).add(0.0, 0.15, 0.0), 0.42f, 24, 0.93f) }
+        }
+        if (t in move.land + 2..move.land + 9) {
+            CameraShake.kick(move.goal(), 0.8f)
+            repeat(count(6)) { bit(look, Vec3(move.target.x, move.target.y + 0.3, move.target.z), direction().multiply(0.3, 0.1, 0.3).add(0.0, 0.16, 0.0), 0.34f, 18) }
+        }
+    }
+
+    /** Пламя рисует [BlazeShape]; здесь его языки, искры и дым. */
+    private fun blaze(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) blazes[move] = BlazeShape(move.boss, move.target, move.hit, move.land, look === LOOKS["dragon"]).also(SolidEffects::add)
+        if (t < move.hit) {
+            repeat(count(5)) { stream(look, move.mouth().add(direction().scale(2.4)), move::mouth, 10, 0.34f, 0.9, if (it < 3) look.bit else GLOW) }
+            glow(look, move.mouth(), 0.9f + 1.4f * t / move.hit, 3, 0.45f, 0.6f)
+        }
+        if (t == move.hit) {
+            flare(look, move::mouth, 2.2f)
+            CameraShake.kick(move.goal(), 1.4f)
+        }
+        if (t in move.hit..move.land - 13) {
+            glow(look, move.mouth(), 1.3f, 3, 0.4f, 0.6f)
+            repeat(count(3)) { along(move, random.nextDouble()) }
+            if (t > move.hit + 4) repeat(count(5)) { bit(look, move.goal().add(direction().scale(0.9)), Vec3(0.0, 0.1, 0.0).add(direction().scale(0.06)), 0.4f, 14) }
+            if (t % 3 == 0) CameraShake.kick(move.goal(), 0.5f)
+        }
+        // Вдох: угли и дым тянутся обратно в пасть
+        if (t in move.land - 12..move.land - 5) repeat(count(5)) { stream(look, move.mouth().add(direction().scale(3.4)), move::mouth, 7, 0.26f, 0.5, if (it == 0) look.bit else GLOW) }
+        if (t == move.land - 3) flare(look, move::mouth, 2.2f)
+        if (t in move.land - 3..move.land + 9) {
+            CameraShake.kick(move.goal(), 1.1f)
+            repeat(count(7)) {
+                // Огонь летит из пасти, где бы она сейчас ни была
+                val end = move.goal().add(direction().scale(1.8))
+                val start = random.nextFloat() * 0.3f
+                add(Bit(9, Layer.LIGHT, look, FLAME, 8, move.mouth(), Vec3.ZERO, 0.35f, 1.6f, 0.1f, 0.95f, alpha = 0.6f, roll = roll(), spin = 0.06f) { age ->
+                    move.mouth().lerp(end, (start + age / 9.0).coerceAtMost(1.0))
+                })
+            }
+        }
+        if (t == move.land) blast(move, 1.35f)
+        if (t in move.land + 6..move.land + 34) {
+            val angle = random.nextDouble() * 2 * PI
+            val away = random.nextDouble() * 3.4
+            val at = Vec3(move.target.x + sin(angle) * away, move.target.y + 0.3, move.target.z + cos(angle) * away)
+            repeat(count(2)) { bit(look, at, Vec3(0.0, 0.07, 0.0), 0.22f, 18, 0.98f) }
+            if (t % 3 == 0) smoke(SOOT, at, Vec3(0.0, 0.06, 0.0), 1.1f, 26, 0.4f)
+        }
+    }
+
+    /** Кристаллы, лучи и сеть рисует [CrystalsShape]. */
+    private fun crystals(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        if (t == 1) crystals[move] = CrystalsShape(move.boss, move.target, move.hit, move.land).also(SolidEffects::add)
+        val shape = crystals[move] ?: return
+        val eyes = BossBones.eyes(move.boss)
+        if (t < move.land - 10) for (eye in eyes) {
+            glow(look, eye, 0.5f + 0.7f * (t / move.hit.toFloat()).coerceAtMost(1f), 3, 0.35f, 0.7f)
+            if (t < move.hit) repeat(count(1)) { stream(look, eye.add(direction().scale(1.5)), { eye }, 8, 0.2f, 0.4) }
+        }
+        if (t < move.land) for (k in 0..2) {
+            if (t < 3 + k * 4) continue
+            val at = shape.crystal(k, t.toDouble(), 1f)
+            glow(look, at, if (t < move.hit) 1.1f else 1.7f, 3, 0.45f, 0.5f)
+            repeat(count(if (t > move.land - 10) 1 else 2)) { bit(look, at.add(direction().scale(0.7)), direction().scale(0.04), 0.24f, 14) }
+        }
+        if (t == move.hit) {
+            for (eye in eyes) flash(look, eye, 1.7f)
+            CameraShake.kick(move.goal(), 1.6f)
+        }
+        if (t == move.hit + 3) for (k in 0..2) flash(look, shape.crystal(k, t.toDouble(), 1f), 1.8f)
+        if (t in move.hit + 8..move.land - 9) {
+            if (t % 4 == 0) CameraShake.kick(move.goal(), 0.6f)
+            repeat(count(3)) { bit(look, move.goal().add(direction().scale(1.3)), Vec3(0.0, 0.08, 0.0), 0.26f, 14) }
+        }
+        if (t == move.land - 5) add(Ring(5, look, { move.goal() }, Vec3(0.0, 1.0, 0.0), 4.4f, 0.3f, 0.6f, 1f, warm = 0f, cool = 0.6f))
+        if (t == move.land) {
+            blast(move, 1.5f)
+            repeat(count(26)) { add(Bit(16, Layer.LIGHT, look, SHARD, 1, move.goal(), direction().scale(0.42), 0.26f, 0.12f, 0.05f, 0.7f, 0.02f, 0.92f, spin = 0.3f)) }
+        }
+    }
+
+    /** Шар рисует [CometShape]. */
+    private fun comet(move: Move) {
+        val t = move.ticks
+        val look = move.look
+        val light = LOOKS.getValue("dragon")
+        if (t == 1) comets[move] = CometShape(move.boss, move.target, move.hit, move.land).also(SolidEffects::add)
+        val shape = comets[move] ?: return
+        val at = shape.at(t.toDouble(), 1f)
+        if (t < move.land) glow(light, at, 1.2f + 1.0f * (t / move.hit.toFloat()).coerceAtMost(1f), 3, 0.5f, 0.55f)
+        if (t < move.hit) repeat(count(5)) { stream(if (it % 2 == 0) look else light, at.add(direction().scale(2.4)), { shape.at(shape.age.toDouble(), 1f) }, 9, 0.24f, 0.7, if (it == 0) look.bit else GLOW) }
+        if (t == move.hit) {
+            flash(light, at, 2.6f)
+            CameraShake.kick(move.goal(), 1.4f)
+        }
+        val open = move.hit + CometShape.FLIGHT
+        if (t in move.hit..open) repeat(count(5)) { bit(if (it % 2 == 0) look else light, at.add(direction().scale(0.7)), direction().scale(0.05), 0.24f, 16) }
+        if (t == open + 2) {
+            flash(look, at, 4.2f)
+            flash(light, at, 3f)
+            CameraShake.kick(move.goal(), 1.6f)
+        }
+        if (t in open + 2..move.land - 10) {
+            repeat(count(5)) {
+                val angle = random.nextDouble() * 2 * PI
+                bit(look, Vec3(move.goal().x + sin(angle) * 1.4, move.target.y + 0.2, move.goal().z + cos(angle) * 1.4), Vec3(0.0, 0.16, 0.0), 0.18f, 14, 0.98f)
+            }
+            if (t % 4 == 0) add(Ring(8, look, { age -> at.add(0.0, -0.42 * age, 0.0) }, Vec3(0.0, 1.0, 0.0), 0.8f, 2.2f, 0.25f, 0.8f))
+        }
+        if (t == move.land) {
+            blast(move, 1.4f)
+            flash(light, move.goal(), 4f)
+            repeat(count(34)) { bit(light, move.goal(), direction().scale(0.36).add(0.0, 0.18, 0.0), 0.4f, 26, 0.94f) }
+        }
+        if (t in move.land + 4..move.land + 34) repeat(count(3)) {
+            val angle = random.nextDouble() * 2 * PI
+            val away = random.nextDouble() * 3.4
+            bit(light, Vec3(move.target.x + sin(angle) * away, move.target.y + 0.2, move.target.z + cos(angle) * away), Vec3(0.0, 0.05, 0.0), 0.26f, 20, 0.98f)
+        }
+    }
 
     /** Сила стекается ко рту босса: искры закручиваются внутрь, шар растёт, кольца сжимаются. */
     private fun charge(move: Move) {
@@ -1198,6 +1355,12 @@ object MoveEffects {
     private fun flash(look: Look, at: Vec3, size: Float) {
         add(Bit(5, Layer.LIGHT, look, GLOW, 1, at, Vec3.ZERO, size * 1.7f, size * 0.7f, 0.2f, 0.7f))
         add(Bit(6, Layer.LIGHT, look, STAR, 1, at, Vec3.ZERO, size * 0.7f, size * 1.6f, 0f, 0.5f, roll = roll(), spin = 0.08f))
+    }
+
+    /** Вспышка, которая держится за движущуюся часть тела. */
+    private fun flare(look: Look, at: () -> Vec3, size: Float) {
+        add(Bit(5, Layer.LIGHT, look, GLOW, 1, at(), Vec3.ZERO, size * 1.7f, size * 0.7f, 0.2f, 0.7f) { at() })
+        add(Bit(6, Layer.LIGHT, look, STAR, 1, at(), Vec3.ZERO, size * 0.7f, size * 1.6f, 0f, 0.5f, roll = roll(), spin = 0.08f) { at() })
     }
 
     private fun impact(move: Move, power: Float = 1f) {
