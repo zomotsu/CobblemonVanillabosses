@@ -1,0 +1,17 @@
+{
+  "neoforge.configuration.uitext.notonline": "§cЭто решает сервер. Во время игры на нём менять нельзя.§r",
+  "neoforge.configuration.uitext.notlan": "§cМир открыт для сети. Выйдите в главное меню и зайдите в мир снова.§r",
+  "neoforge.configuration.uitext.notloaded": "§cМожно менять только в открытом мире.§r",
+  "neoforge.configuration.uitext.sectiontext": "Изменить",
+  "neoforge.configuration.uitext.undo": "Отменить",
+  "neoforge.configuration.uitext.undo.tooltip": "Отменяет изменения только на этом экране.",
+  "neoforge.configuration.uitext.reset": "Сброс",
+  "neoforge.configuration.uitext.reset.tooltip": "Возвращает всё на этом экране к обычным значениям.",
+  "neoforge.configuration.uitext.rangetooltip": "§7\n\nМожно: §r%s",
+  "neoforge.configuration.uitext.restart.game.title": "Нужно перезапустить Minecraft",
+  "neoforge.configuration.uitext.restart.game.text": "Часть изменений подействует после перезапуска игры.",
+  "neoforge.configuration.uitext.restart.server.title": "Нужно перезайти в мир",
+  "neoforge.configuration.uitext.restart.server.text": "Часть изменений подействует, когда вы снова зайдёте в мир.",
+  "neoforge.configuration.uitext.restart.return": "Позже",
+  "neoforge.configuration.uitext.restart.return.tooltip": "§c§lБез перезапуска изменения не подействуют!§r"
+}

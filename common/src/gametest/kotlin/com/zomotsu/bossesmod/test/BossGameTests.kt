@@ -63,6 +63,12 @@ object BossGameTests {
             val texts = checkNotNull(BossesConfig::class.java.getResourceAsStream(file)) { "no $file" }
                 .reader().use { com.google.gson.JsonParser.parseReader(it).asJsonObject }
             readable(helper, texts, BossesConfig.SPEC.spec, lang)
+            // The line under a name has room for about 40 letters.
+            for ((key, text) in texts.entrySet()) {
+                if (".configuration." in key && ".hint" in key) {
+                    helper.assertTrue(text.asString.length <= 40, "$lang: too long: $text")
+                }
+            }
         }
         helper.succeed()
     }
