@@ -80,5 +80,35 @@
     "1:icebeam",
     "1:protect",
     "1:shadowball"
+  ],
+  "forms": [
+    {
+      "name": "Easy",
+      "aspects": [
+        "boss_easy"
+      ],
+      "baseStats": {
+        "hp": 140,
+        "attack": 90,
+        "defence": 115,
+        "special_attack": 135,
+        "special_defence": 130,
+        "speed": 60
+      }
+    },
+    {
+      "name": "Hard",
+      "aspects": [
+        "boss_hard"
+      ],
+      "baseStats": {
+        "hp": 140,
+        "attack": 90,
+        "defence": 115,
+        "special_attack": 135,
+        "special_defence": 130,
+        "speed": 60
+      }
+    }
   ]
 }

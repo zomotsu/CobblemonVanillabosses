@@ -80,5 +80,35 @@
     "1:roost",
     "1:outrage",
     "1:darkpulse"
+  ],
+  "forms": [
+    {
+      "name": "Easy",
+      "aspects": [
+        "boss_easy"
+      ],
+      "baseStats": {
+        "hp": 120,
+        "attack": 130,
+        "defence": 100,
+        "special_attack": 140,
+        "special_defence": 100,
+        "speed": 110
+      }
+    },
+    {
+      "name": "Hard",
+      "aspects": [
+        "boss_hard"
+      ],
+      "baseStats": {
+        "hp": 120,
+        "attack": 130,
+        "defence": 100,
+        "special_attack": 140,
+        "special_defence": 100,
+        "speed": 110
+      }
+    }
   ]
 }

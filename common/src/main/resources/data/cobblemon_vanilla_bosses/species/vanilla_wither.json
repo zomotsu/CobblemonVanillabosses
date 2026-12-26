@@ -80,5 +80,35 @@
     "1:willowisp",
     "1:protect",
     "1:hyperbeam"
+  ],
+  "forms": [
+    {
+      "name": "Easy",
+      "aspects": [
+        "boss_easy"
+      ],
+      "baseStats": {
+        "hp": 120,
+        "attack": 115,
+        "defence": 85,
+        "special_attack": 145,
+        "special_defence": 85,
+        "speed": 100
+      }
+    },
+    {
+      "name": "Hard",
+      "aspects": [
+        "boss_hard"
+      ],
+      "baseStats": {
+        "hp": 120,
+        "attack": 115,
+        "defence": 85,
+        "special_attack": 145,
+        "special_defence": 85,
+        "speed": 100
+      }
+    }
   ]
 }

@@ -9,6 +9,7 @@ import com.zomotsu.bossesmod.event.BossEventListener
 import com.zomotsu.bossesmod.Platform
 import com.zomotsu.bossesmod.battle.BossBattleManager
 import com.zomotsu.bossesmod.config.BossBattleConfig
+import com.zomotsu.bossesmod.config.BossDifficulty
 import com.zomotsu.bossesmod.config.BossesConfig
 import com.zomotsu.bossesmod.util.BossUtils
 import io.netty.channel.embedded.EmbeddedChannel
@@ -227,19 +228,45 @@ object BossGameTests {
         helper.succeed()
     }
 
-    /** The boss in the world: level and health of the config, and every move of it known to Cobblemon. */
+    /**
+     * The boss in the world on every difficulty: level and health of the config, every move of it known to Cobblemon,
+     * and the same health in Showdown, which counts it on its own from the form of the species.
+     */
     fun bossHasConfiguredStrength(helper: GameTestHelper, type: EntityType<out Mob>) {
-        helper.runAtTickTime(1) {
-            val boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
-            val player = startBattle(helper, boss)
-            val entry = BossBattleConfig.getEntry(boss)!!
-            val pokemon = BossBattleManager.getActiveBattle(boss)!!.bossActor.battlePokemon.effectedPokemon
-            val level = maxOf(entry.minLevel, 50 + entry.levelOffsetFromParty)
-            helper.assertTrue(pokemon.level == level, "${name(boss)}: level ${pokemon.level}, expected $level")
-            helper.assertTrue(pokemon.moveSet.getMoves().map { it.name } == entry.moves, "${name(boss)}: moves ${pokemon.moveSet.getMoves().map { it.name }}")
-            helper.assertTrue(pokemon.maxHealth > 300, "${name(boss)}: only ${pokemon.maxHealth} health at level $level")
-            cleanUp(boss, player)
-            helper.succeed()
+        val health = mutableMapOf<BossDifficulty, Int>()
+        BossDifficulty.entries.forEachIndexed { i, difficulty ->
+            lateinit var boss: Mob
+            lateinit var player: ServerPlayer
+            helper.runAtTickTime(1L + i * 30) {
+                BossesConfig.DIFFICULTY.set(difficulty)
+                boss = spawnBoss(helper, type, BlockPos(1, 1, 1))
+                player = startBattle(helper, boss)
+                val entry = BossBattleConfig.getEntry(boss)!!
+                val pokemon = BossBattleManager.getActiveBattle(boss)!!.bossActor.battlePokemon.effectedPokemon
+                val level = when (difficulty) {
+                    BossDifficulty.EASY -> 50 + entry.levelOffsetFromParty - if (boss is EnderDragon) 12 else 10
+                    BossDifficulty.NORMAL -> maxOf(entry.minLevel, 50 + entry.levelOffsetFromParty)
+                    BossDifficulty.HARD -> maxOf(entry.minLevel, 50 + entry.levelOffsetFromParty + 8)
+                }
+                helper.assertTrue(pokemon.level == level, "${name(boss)}, $difficulty: level ${pokemon.level}, expected $level")
+                helper.assertTrue(pokemon.moveSet.getMoves().map { it.name } == entry.moves, "${name(boss)}, $difficulty: moves ${pokemon.moveSet.getMoves().map { it.name }}")
+                helper.assertTrue(pokemon.ability.name == entry.ability, "${name(boss)}, $difficulty: ability ${pokemon.ability.name}")
+                health[difficulty] = pokemon.form.baseStats[com.cobblemon.mod.common.api.pokemon.stats.Stats.HP]!!
+            }
+            helper.runAtTickTime(25L + i * 30) {
+                val active = BossBattleManager.getActiveBattle(boss)!!
+                val pokemon = active.bossActor.battlePokemon.effectedPokemon
+                helper.assertTrue(active.battle.battleLog.any { "${pokemon.uuid}" in it && "/${pokemon.maxHealth}" in it },
+                    "${name(boss)}, $difficulty: Showdown does not have ${pokemon.maxHealth} health: ${active.battle.battleLog}")
+                cleanUp(boss, player)
+                if (difficulty == BossDifficulty.HARD) {
+                    BossesConfig.DIFFICULTY.set(BossDifficulty.NORMAL)
+                    val normal = health.getValue(BossDifficulty.NORMAL)
+                    helper.assertTrue(kotlin.math.abs(health.getValue(BossDifficulty.EASY) - normal * 0.8f) <= 1f
+                        && kotlin.math.abs(health.getValue(BossDifficulty.HARD) - normal * 1.75f) <= 1f, "${name(boss)}: base health $health")
+                    helper.succeed()
+                }
+            }
         }
     }
 

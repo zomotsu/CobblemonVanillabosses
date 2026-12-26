@@ -22,6 +22,7 @@ object BossesConfig {
     val ELDER_GUARDIAN_RAID_ENABLED: ModConfigSpec.BooleanValue
     val ENDER_DRAGON_RAID_ACTIVATES_END_PORTAL: ModConfigSpec.BooleanValue
 
+    val DIFFICULTY: ModConfigSpec.EnumValue<BossDifficulty>
     val BOSS_ATTACK_STARTS_BATTLE: ModConfigSpec.BooleanValue
     val AUTO_START_ON_AGGRO: ModConfigSpec.BooleanValue
     val BATTLE_SCENES: ModConfigSpec.BooleanValue
@@ -67,6 +68,11 @@ object BossesConfig {
         BUILDER.pop()
 
         BUILDER.push("battle")
+
+        DIFFICULTY = BUILDER
+            .comment("How strong the bosses in the world are: health and level. Raids are not affected.")
+            .translation("cobblemon_vanilla_bosses.configuration.difficulty")
+            .defineEnum("difficulty", BossDifficulty.NORMAL)
 
         BOSS_ATTACK_STARTS_BATTLE = BUILDER
             .comment("A boss that hits a player who has Pokemon starts a Cobblemon battle instead of hurting the player.")

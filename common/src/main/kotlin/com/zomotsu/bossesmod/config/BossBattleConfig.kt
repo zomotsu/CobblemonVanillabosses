@@ -4,6 +4,7 @@ import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.abilities.Abilities
 import com.cobblemon.mod.common.api.moves.Moves
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
+import com.cobblemon.mod.common.api.pokemon.stats.Stat
 import com.cobblemon.mod.common.api.pokemon.stats.Stats
 import com.cobblemon.mod.common.api.types.ElementalTypes
 import com.cobblemon.mod.common.battles.runner.ShowdownService
@@ -424,6 +425,12 @@ object BossBattleConfig {
         (species.baseStats as? MutableMap<*, *>)?.let {
             species.baseStats[Stats.HP] = scaledHp
         }
+        // Easy and hard battles in the world use forms of their own; raids stay with the species.
+        for (difficulty in BossDifficulty.entries) {
+            val stats = difficulty.form?.let { species.getFormByName(it).baseStats } as? MutableMap<Stat, Int> ?: continue
+            if (stats === species.baseStats) continue
+            stats[Stats.HP] = (baseHp * entry.hpMultiplier * difficulty.healthFactor).roundToInt().coerceIn(1, 255 * 10)
+        }
 
         val fingerprint = "${template?.resourceIdentifier ?: ""}|${primary.name}|${secondary?.name ?: ""}|$scaledHp"
         val prev = lastSyncedFingerprints[speciesId]
@@ -448,7 +455,7 @@ object BossBattleConfig {
             try {
                 isApplyingInShowdownHook = true
                 val allMap = (PokemonSpecies as Any as PokemonSpeciesAccessor).`bossesmod$invokeAllShowdownSpecies`()
-                val bossOnly = allMap.filterKeys { it in bossKeys }
+                val bossOnly = allMap.filterKeys { key -> bossKeys.any { key.startsWith(it) } }
                 if (bossOnly.isNotEmpty()) {
                     service.sendRegistryData(bossOnly, "species")
                     service.indicateSpeciesInitialized()

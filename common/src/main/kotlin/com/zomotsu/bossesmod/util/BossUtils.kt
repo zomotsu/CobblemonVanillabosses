@@ -66,7 +66,8 @@ object BossUtils {
     }
 
     /**
-     * Вычисляет уровень босса из загруженного JSON-конфига (fixedLevel, minLevel, levelOffsetFromParty, maxLevel).
+     * Вычисляет уровень босса из загруженного JSON-конфига (fixedLevel, minLevel, levelOffsetFromParty, maxLevel)
+     * и выбранной сложности. fixedLevel от сложности не зависит.
      */
     fun calculateBossLevel(boss: LivingEntity, player: ServerPlayer): Int {
         val entry = BossBattleConfig.getEntry(boss)
@@ -82,11 +83,13 @@ object BossUtils {
             is ElderGuardian -> 55
             else -> 60
         }
-        val offset = entry?.levelOffsetFromParty ?: 15
+        val difficulty = BossesConfig.DIFFICULTY.get()
+        val shift = difficulty.levelShift(boss)
+        val offset = (entry?.levelOffsetFromParty ?: 15) + shift
 
         val strongestPartyLevel = player.party().maxOfOrNull { it.level } ?: minLevel
-        val scaled = maxOf(minLevel, strongestPartyLevel + offset)
-        val cap = getEffectiveMaxBossLevel(entry?.maxLevel ?: 0)
+        val scaled = maxOf(difficulty.minLevel(minLevel), strongestPartyLevel + offset)
+        val cap = getEffectiveMaxBossLevel(entry?.maxLevel?.takeIf { it > 0 }?.let { maxOf(1, it + shift) } ?: 0)
 
         return scaled.coerceIn(1, cap)
     }

@@ -11,6 +11,7 @@ import com.necro.raid.dens.common.registry.CustomRaidRegistries
 import com.zomotsu.bossesmod.CobblemonVanillaBosses
 import com.zomotsu.bossesmod.Platform
 import com.zomotsu.bossesmod.config.BossBattleConfig
+import com.zomotsu.bossesmod.config.BossesConfig
 import com.zomotsu.bossesmod.mixin.EndDragonFightAccessor
 import com.zomotsu.bossesmod.util.BossUtils
 import net.minecraft.core.BlockPos
@@ -95,14 +96,22 @@ object RaidDensGameTests {
         val expected = mapOf("raid_elder_guardian" to 2800..3150, "raid_wither" to 2950..3350, "raid_warden" to 9900..10900, "raid_ender_dragon" to 4050..4550)
         val requests = RAID_IDS.associateWith { CustomRaidRegistries.RAID_REGISTRY.requestRaidBoss(it) }
         helper.succeedWhen {
-            for ((id, request) in requests) {
-                helper.assertTrue(request.isDone, "$id is still loading")
-                val raid = request.join().orElseThrow()
-                val entity = raid.getBossEntity(helper.level, RaidSyncContext(emptySet(), emptyList()))!!
-                val health = entity.pokemon.maxHealth * raid.healthMulti
-                val level = entity.pokemon.level
-                entity.discard()
-                helper.assertTrue(health in expected.getValue(id.path), "$id: level $level, health $health, expected ${expected[id.path]}")
+            // Whatever the difficulty: it is only for battles in the world.
+            try {
+                for (difficulty in com.zomotsu.bossesmod.config.BossDifficulty.entries) {
+                    BossesConfig.DIFFICULTY.set(difficulty)
+                    for ((id, request) in requests) {
+                        helper.assertTrue(request.isDone, "$id is still loading")
+                        val raid = request.join().orElseThrow()
+                        val entity = raid.getBossEntity(helper.level, RaidSyncContext(emptySet(), emptyList()))!!
+                        val health = entity.pokemon.maxHealth * raid.healthMulti
+                        val level = entity.pokemon.level
+                        entity.discard()
+                        helper.assertTrue(health in expected.getValue(id.path), "$id: level $level, health $health, expected ${expected[id.path]}")
+                    }
+                }
+            } finally {
+                BossesConfig.DIFFICULTY.set(com.zomotsu.bossesmod.config.BossDifficulty.NORMAL)
             }
         }
     }

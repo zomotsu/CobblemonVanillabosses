@@ -33,6 +33,8 @@ For Minecraft 1.21.1 on NeoForge and Fabric.
 - **Fair fights:** the boss cannot be caught, the End Crystals don't heal the Dragon mid-battle, and the Wither must
   finish its summoning first. If you flee or lose, the boss heals back (configurable) and you can try again after a
   short cooldown.
+- **Three difficulties:** Easy for a first team, Normal, and Hard for trained teams of level 100. The host picks one in the
+  settings (`difficulty`); rewards and raids stay the same.
 - **Configurable bosses:** types, ability, moves, minimum level, level offset from your party and HP multiplier, in
   `config/cobblemon_vanilla_bosses_battles.json`. Changes apply without restarting the game.
 - **Cobblemon Raid Dens support (optional):** every boss gets its own raid and raid crystals in the world: Wither in
@@ -55,7 +57,7 @@ screen.
 
 ## Configuration
 
-- `config/cobblemon_vanilla_bosses-common.toml`: which bosses can be fought in the world, auto-start and its radius,
+- `config/cobblemon_vanilla_bosses-common.toml`: which bosses can be fought in the world, the difficulty, auto-start and its radius,
   healing on flee, the re-challenge cooldown, the level cap, and the Raid Dens settings (which raids exist, crystal
   spawn chances, whether bosses join the general Tier 6/7 raid pool).
 - `config/cobblemon_vanilla_bosses_battles.json`: the battle stats of each boss (see above).

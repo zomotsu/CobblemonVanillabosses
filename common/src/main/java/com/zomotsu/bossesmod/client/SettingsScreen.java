@@ -28,6 +28,7 @@ public final class SettingsScreen extends ConfigurationSectionScreen {
 
     /** The option a heading stands above, and the end of the heading's translation key. */
     public static final Map<String, String> HEADINGS = Map.ofEntries(
+            Map.entry("difficulty", "difficulty"),
             Map.entry("bossAttackStartsBattle", "start"),
             Map.entry("healBossOnFlee", "after"),
             Map.entry("allowBossesAboveLevelCap", "level"),

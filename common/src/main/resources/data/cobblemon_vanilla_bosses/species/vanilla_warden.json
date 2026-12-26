@@ -75,5 +75,35 @@
     "1:closecombat",
     "1:hammerarm",
     "1:hypervoice"
+  ],
+  "forms": [
+    {
+      "name": "Easy",
+      "aspects": [
+        "boss_easy"
+      ],
+      "baseStats": {
+        "hp": 160,
+        "attack": 150,
+        "defence": 120,
+        "special_attack": 100,
+        "special_defence": 110,
+        "speed": 40
+      }
+    },
+    {
+      "name": "Hard",
+      "aspects": [
+        "boss_hard"
+      ],
+      "baseStats": {
+        "hp": 160,
+        "attack": 150,
+        "defence": 120,
+        "special_attack": 100,
+        "special_defence": 110,
+        "speed": 40
+      }
+    }
   ]
 }

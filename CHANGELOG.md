@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Boss difficulty: Easy, Normal or Hard** (`difficulty` in the settings, Battle rules). The host picks it for the whole world, and it counts from the next battle. Rewards are the same, raids do not change, and Normal is the battle you know from 2.0.0.
+
+  | | Easy | Normal | Hard |
+  |---|---|---|---|
+  | Health | 20% less | as in 2.0.0 | 75% more |
+  | Level | 10 lower (Ender Dragon: 12) | as in 2.0.0 | 8 higher |
+  | Lowest level | 5 | as in 2.0.0 | as in 2.0.0 |
+
+  The numbers are applied on top of `cobblemon_vanilla_bosses_battles.json`; a boss with a `fixedLevel` keeps its level.
+
 ## Cobblemon: Boss Battles 2.0.0
 
 ### Added

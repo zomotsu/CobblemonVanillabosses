@@ -188,6 +188,8 @@ object BossBattleManager {
             pokemon.level = level
         }
 
+        // Before the moves and the ability: a new form resets them
+        BossesConfig.DIFFICULTY.get().form?.let { pokemon.form = species.getFormByName(it) }
         BossBattleConfig.applyToPokemon(boss, pokemon)
 
         val bossHpRatio = (boss.health / boss.maxHealth).coerceIn(0.01f, 1.0f)
