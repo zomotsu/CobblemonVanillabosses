@@ -87,6 +87,10 @@ The code shared by both loaders is in `common/`; `neoforge/` and `fabric/` hold 
 loader-specific hooks. Cobblemon Raid Dens is not on Maven: put its jars in `references/mod-jars/`
 (`cobblemonraiddens-neoforge-0.14.4-1.21.1.jar`, `cobblemonraiddens-fabric-0.14.10+1.21.1.jar`).
 
+## Support
+
+The mod is free. If you enjoy it, you can [support me on Ko-fi](https://ko-fi.com/zomotsu).
+
 ## License
 
 MIT © 2026 Zomotsu, see [`LICENSE`](LICENSE).
