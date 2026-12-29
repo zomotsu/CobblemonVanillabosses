@@ -1,5 +1,25 @@
 # Changelog
 
+## Cobblemon: Boss Battles 2.2.0
+
+### Added
+- **Hard raids for Cobblemon Raid Dens**, one switch per boss, off by default. With the switch on, every crystal of that boss leads to a harder raid for one to four players. Each player brings three Pokémon.
+  - **Warden:** an ancient city. Answer the sonic blast with Protect or a switch.
+  - **Wither:** a ruined fortress of souls. A physical move breaks its charged blow, and Protect stops it.
+  - **Ender Dragon:** an island over the void. The dragon flies up out of reach, then dives: use Protect.
+  - **Elder Guardian:** a drowned dome. Whoever hits it while its spikes are out gets hurt.
+- Three phases in each: at 60% health the lights go out, the boss raises a shield and your boosts are gone; at 25% it rages, and you have five minutes left.
+- Entrances, attacks and finales of the bosses now play in hard raids too, and the loot is better.
+
+### Fixed
+- A raid boss above level 100 could crash the server when the world was saved during the raid.
+
+### Changed
+- **The settings show the boss itself.** In a world, a panel on the left has a turning model of the boss with a health bar that grows with the difficulty, and explains the option under the pointer.
+- Search in all settings at once: just start typing. Each section shows how many options you changed, and an arrow beside every changed option brings its default back.
+- On and off are switches now, a button that opens another page has an arrow, and a button with several choices has a dot for each.
+- Battles in the world and ordinary raids stay the same, and your settings are kept.
+
 ## Cobblemon: Boss Battles 2.1.0
 
 ### Added

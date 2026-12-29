@@ -22,7 +22,7 @@ import net.minecraft.world.level.levelgen.feature.EndPodiumFeature
 import java.util.Optional
 
 /**
- * Опциональная интеграция с Cobblemon Raid Dens 0.14.4.
+ * Опциональная интеграция с Cobblemon Raid Dens (0.14.4 и новее, проверено на 0.14.11).
  * Регистрируется только если мод cobblemonraiddens загружен.
  */
 object RaidDensCompat {
@@ -80,7 +80,7 @@ object RaidDensCompat {
         // Победа в рейде на Эндер Дракона активирует портал выхода в Энде, если он ещё не открыт
         RaidEvents.RAID_END.subscribe(Priority.NORMAL) { event ->
             if (!event.isWin) return@subscribe
-            if (event.raidBoss.id != RAID_ENDER_DRAGON_ID) return@subscribe
+            if (event.raidBoss.id != RAID_ENDER_DRAGON_ID && event.raidBoss.id != HardRaid.DRAGON.hardId) return@subscribe
             if (!BossesConfig.ENDER_DRAGON_RAID_ACTIVATES_END_PORTAL.get()) return@subscribe
 
             val server = event.players.firstOrNull()?.server ?: return@subscribe

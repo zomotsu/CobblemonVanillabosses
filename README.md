@@ -40,6 +40,8 @@ For Minecraft 1.21.1 on NeoForge and Fabric.
 - **Cobblemon Raid Dens support (optional):** every boss gets its own raid and raid crystals in the world: Wither in
   Plains, Warden in the Deep Dark, Elder Guardian in Deep Ocean, and one Ender Dragon crystal on the main End island.
   Beating the Ender Dragon raid can open the End exit portal.
+- **Hard raids (optional):** a switch per boss turns its crystals into a harder raid for one to four players: an arena of its own,
+  three phases, a threat with an answer to it, three Pokémon per player and better loot. Off by default.
 
 ## Requirements
 
@@ -87,7 +89,7 @@ Java 21.
 
 The code shared by both loaders is in `common/`; `neoforge/` and `fabric/` hold only the entry points and
 loader-specific hooks. Cobblemon Raid Dens is not on Maven: put its jars in `references/mod-jars/`
-(`cobblemonraiddens-neoforge-0.14.4-1.21.1.jar`, `cobblemonraiddens-fabric-0.14.10+1.21.1.jar`).
+(`cobblemonraiddens-neoforge-0.14.11+1.21.1.jar`, `cobblemonraiddens-fabric-0.14.11+1.21.1.jar`).
 
 ## Support
 

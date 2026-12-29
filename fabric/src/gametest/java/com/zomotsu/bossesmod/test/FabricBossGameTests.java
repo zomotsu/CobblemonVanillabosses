@@ -263,4 +263,34 @@ public final class FabricBossGameTests implements FabricGameTest {
     public void leavingRemovesIsland(GameTestHelper helper) {
         BossGameTests.INSTANCE.leavingRemovesIsland(helper);
     }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raid_hard_setting", timeoutTicks = 200)
+    public void hardRaidFollowsSetting(GameTestHelper helper) {
+        HardRaidGameTests.INSTANCE.hardRaidFollowsSetting(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raid_hard_loot", timeoutTicks = 100)
+    public void hardRaidLoot(GameTestHelper helper) {
+        HardRaidGameTests.INSTANCE.hardRaidLoot(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raid_hard_warden", timeoutTicks = 100000)
+    public void hardWardenRaid(GameTestHelper helper) {
+        HardRaidGameTests.INSTANCE.hardRaidPlays(helper, com.zomotsu.bossesmod.compat.raiddens.HardRaid.WARDEN, 4);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raid_hard_wither", timeoutTicks = 100000)
+    public void hardWitherRaid(GameTestHelper helper) {
+        HardRaidGameTests.INSTANCE.hardRaidPlays(helper, com.zomotsu.bossesmod.compat.raiddens.HardRaid.WITHER, 2);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raid_hard_dragon", timeoutTicks = 100000)
+    public void hardDragonRaid(GameTestHelper helper) {
+        HardRaidGameTests.INSTANCE.hardRaidPlays(helper, com.zomotsu.bossesmod.compat.raiddens.HardRaid.DRAGON, 2);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "raid_hard_guardian", timeoutTicks = 100000)
+    public void hardGuardianRaid(GameTestHelper helper) {
+        HardRaidGameTests.INSTANCE.hardRaidPlays(helper, com.zomotsu.bossesmod.compat.raiddens.HardRaid.GUARDIAN, 2);
+    }
 }

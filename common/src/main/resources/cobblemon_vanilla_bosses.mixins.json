@@ -5,9 +5,12 @@
   "plugin": "com.zomotsu.bossesmod.mixin.BossesMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "WitherBossMixin",
     "PokemonMixin",
     "PokemonPropertiesMixin",
     "RaidBossMixin",
+    "RaidCrystalMixin",
+    "RaidActorMixin",
     "MoveInstructionMixin",
     "ChallengeHandlerMixin",
     "BagCaptureBlockMixin",

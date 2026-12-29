@@ -104,6 +104,23 @@ object WitherPoses {
                 for ((part, hand) in sides) head(part, hand, rise + rule, -38 * rise + 8 * rule, 24 * rise - 26 * rule, up = 1.5 * rise + 2 * rule, tilt = -14 * rise + 12 * rule)
                 tail.xRot += rad(20 * rise - 14 * rule)
             }
+            // Боковые головы сходятся к средней и дрожат: между ними копится удар
+            BossPose.CHARGE -> {
+                val gather = smooth(0.0, hit, t)
+                val pant = sin(t * 0.55)
+                head(middle, 0, gather, 16.0 + 4 * pant, ahead = -1.5, up = 1.5)
+                for ((part, hand) in sides) head(part, hand, gather, 6.0 + 5 * pant, 48.0 + 3 * sin(t * 1.9), 3.0, tilt = 16.0)
+                tail.xRot += rad(gather * (30 + 5 * pant))
+                ribs.xRot += rad(7 * gather)
+            }
+            // Выходит из песка душ с опущенными головами и вскидывает их
+            BossPose.EMERGE -> {
+                val low = 1 - smooth(50.0, 74.0, t)
+                val cry = smooth(hit - 22, hit - 14, t) * (1 - smooth(end - 14, end, t))
+                head(middle, 0, low + cry, 46 * low - 34 * cry)
+                for ((part, hand) in sides) head(part, hand, low + cry, 40 * low - 24 * cry, 20 * low - 30 * cry, tilt = -14 * cry)
+                tail.xRot += rad(-24 * low + 22 * cry)
+            }
             // Головы задираются и по одной падают без сил; потом свет изнутри запрокидывает все три
             BossPose.EXTINGUISH -> {
                 val arch = smooth(hit - 2, hit + 5, t)

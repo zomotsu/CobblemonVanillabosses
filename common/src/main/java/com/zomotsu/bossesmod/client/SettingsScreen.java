@@ -46,6 +46,10 @@ public final class SettingsScreen extends RowsScreen {
             Map.entry("enderDragonRaidEnabled", "minecraft:dragon_head"),
             Map.entry("elderGuardianRaidEnabled", "minecraft:prismarine_shard"),
             Map.entry("enderDragonRaidActivatesEndPortal", "minecraft:end_portal_frame"),
+            Map.entry("witherHardRaidEnabled", "minecraft:wither_skeleton_skull"),
+            Map.entry("wardenHardRaidEnabled", "minecraft:sculk_catalyst"),
+            Map.entry("enderDragonHardRaidEnabled", "minecraft:dragon_egg"),
+            Map.entry("elderGuardianHardRaidEnabled", "minecraft:heart_of_the_sea"),
             Map.entry("allowInGeneralPool", "minecraft:amethyst_shard"),
             Map.entry("witherPlainsSpawnChance", "minecraft:nether_star"),
             Map.entry("wardenDeepDarkSpawnChance", "minecraft:echo_shard"),
@@ -68,6 +72,11 @@ public final class SettingsScreen extends RowsScreen {
 
     private static String leaf(String path) {
         return path.substring(path.lastIndexOf('.') + 1);
+    }
+
+    @Override
+    protected SidePanel panel() {
+        return new BossPanel(title, Component.translatable(text("panel")));
     }
 
     @Override

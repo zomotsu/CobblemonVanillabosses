@@ -27,7 +27,7 @@ neoForge {
 dependencies {
     compileOnly "thedarkcolour:kotlinforforge-neoforge:5.13.0"
     compileOnly "maven.modrinth:cobblemon:xsVHrAsY"
-    compileOnly files(rootProject.file('references/mod-jars/cobblemonraiddens-neoforge-0.14.4-1.21.1.jar'))
+    compileOnly files(rootProject.file('references/mod-jars/cobblemonraiddens-neoforge-0.14.11+1.21.1.jar'))
 }
 
 // Nothing to publish from here: the NeoForge and Fabric jars contain this code.

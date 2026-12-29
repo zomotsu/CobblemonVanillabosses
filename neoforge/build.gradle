@@ -39,6 +39,10 @@ sourceSets {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output
     }
+    // No code of its own: the class path of the game test run with Cobblemon Raid Dens (gameTestServerRaidDens).
+    raiddens {
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
 }
 
 neoForge {
@@ -50,6 +54,7 @@ neoForge {
     }
 
     addModdingDependenciesTo(sourceSets.gametest)
+    addModdingDependenciesTo(sourceSets.raiddens)
 
     runs {
         client {
@@ -67,6 +72,15 @@ neoForge {
         gameTestServer {
             type = "gameTestServer"
             systemProperty 'neoforge.enabledGameTestNamespaces', "${project.mod_id}_test"
+        }
+
+        // The same tests with Cobblemon Raid Dens installed: ./gradlew :neoforge:runGameTestServerRaidDens
+        gameTestServerRaidDens {
+            type = "gameTestServer"
+            sourceSet = sourceSets.raiddens
+            gameDirectory = layout.buildDirectory.dir('gameTestRaidDens')
+            systemProperty 'neoforge.enabledGameTestNamespaces', "${project.mod_id}_test"
+            systemProperty 'bossesmod.test.raiddens', 'true'
         }
 
         data {
@@ -98,8 +112,11 @@ configurations {
 dependencies {
     implementation "thedarkcolour:kotlinforforge-neoforge:5.13.0"
     implementation "maven.modrinth:cobblemon:xsVHrAsY"
-    compileOnly files(rootProject.file('references/mod-jars/cobblemonraiddens-neoforge-0.14.4-1.21.1.jar'))
-    gametestCompileOnly files(rootProject.file('references/mod-jars/cobblemonraiddens-neoforge-0.14.4-1.21.1.jar'))
+    compileOnly files(rootProject.file('references/mod-jars/cobblemonraiddens-neoforge-0.14.11+1.21.1.jar'))
+    gametestCompileOnly files(rootProject.file('references/mod-jars/cobblemonraiddens-neoforge-0.14.11+1.21.1.jar'))
+    raiddensRuntimeOnly files(rootProject.file('references/mod-jars/cobblemonraiddens-neoforge-0.14.11+1.21.1.jar'))
+    raiddensRuntimeOnly "maven.modrinth:geckolib:${geckolib_neoforge_modrinth_version}"
+    raiddensRuntimeOnly "maven.modrinth:asymmetric-battles-api:${asymmetric_battles_neoforge_modrinth_version}"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

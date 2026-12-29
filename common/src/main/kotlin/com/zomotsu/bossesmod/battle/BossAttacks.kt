@@ -6,6 +6,7 @@ import com.cobblemon.mod.common.api.moves.categories.DamageCategories
 import com.cobblemon.mod.common.battles.ShowdownInterpreter
 import com.cobblemon.mod.common.battles.dispatch.UntilDispatch
 import com.cobblemon.mod.common.battles.pokemon.BattlePokemon
+import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import com.zomotsu.bossesmod.CobblemonVanillaBosses
 import com.zomotsu.bossesmod.Platform
 import com.zomotsu.bossesmod.config.BossesConfig
@@ -135,14 +136,55 @@ object BossAttacks {
         battle.dispatchToFront { UntilDispatch { landed() || battle.ended } }
     }
 
+    /** Атака босса сложного рейда ([RaidActors]). Бои игроков идут разом, и каждый видит босса в своём бою. */
+    fun onRaidMove(user: BattlePokemon, target: BattlePokemon?) {
+        val boss = RaidActors.of(user) ?: return
+        if (!BossesConfig.BATTLE_ANIMATIONS.get()) return
+        val battle = user.actor.battle
+        val viewer = battle.players.firstOrNull() ?: return
+        val message = ShowdownInterpreter.lastCauser[battle.battleId] ?: return
+        val move = message.effectAt(1)?.id?.let(Moves::getByName) ?: return
+        val pokemon = target?.takeIf { it !== user }?.entity ?: battle.getActor(viewer)?.activePokemon?.firstOrNull()?.battlePokemon?.entity
+        val aim = pokemon ?: viewer
+        val landed = try {
+            show(viewer, boss, aim, move, message.hasOptionalArgument("miss"), if (RaidActors.isDiving(battle)) MoveStyle.JAWS else null)
+        } catch (t: Throwable) {
+            CobblemonVanillaBosses.LOGGER.error("[HardRaid] Could not show the move {}", move.name, t)
+            return
+        }
+        battle.dispatchToFront { UntilDispatch { landed() || battle.ended } }
+    }
+
+    /** Босс рейда появляется на арене. */
+    fun emerge(boss: LivingEntity) {
+        if (BossesConfig.BATTLE_ANIMATIONS.get()) sendPose(boss, boss, BossPose.EMERGE)
+    }
+
+    /** Босс рейда грозит игроку. */
+    fun charge(boss: LivingEntity, player: ServerPlayer) {
+        if (!BossesConfig.BATTLE_ANIMATIONS.get()) return
+        face(boss, player)
+        sendPose(boss, player, if (BossKind.of(boss) == BossKind.DRAGON) BossPose.SOAR else BossPose.CHARGE, player)
+    }
+
+    /** Угроза прошла. Если босс всё ещё замер в ней, клиент вернёт его на место. */
+    fun settle(boss: LivingEntity, player: ServerPlayer) {
+        if (BossesConfig.BATTLE_ANIMATIONS.get()) sendPose(boss, player, BossPose.SETTLE, player)
+    }
+
+    /** Рёв при смене фазы рейда. */
+    fun raidRoar(boss: LivingEntity) {
+        if (BossesConfig.BATTLE_ANIMATIONS.get()) sendPose(boss, boss, BossPose.ROAR)
+    }
+
     /** Свой эффект Cobblemon поверх нашей атаки не нужен: он чужой по виду и задерживает урон. */
     @JvmStatic
-    fun drawsOwnEffect(user: BattlePokemon): Boolean = user.actor is BossBattleActor && BossesConfig.BATTLE_ANIMATIONS.get()
+    fun drawsOwnEffect(user: BattlePokemon): Boolean = (user.actor is BossBattleActor || RaidActors.of(user) != null) && BossesConfig.BATTLE_ANIMATIONS.get()
 
     /** Показывает атаку [move]; возвращает проверку «удар уже достиг цели». [missed] — атака уйдёт мимо [target]. */
-    fun show(player: ServerPlayer, boss: LivingEntity, target: Entity, move: MoveTemplate, missed: Boolean = false): () -> Boolean {
+    fun show(player: ServerPlayer, boss: LivingEntity, target: Entity, move: MoveTemplate, missed: Boolean = false, look: MoveStyle? = null): () -> Boolean {
         val aim = if (missed) aside(player, boss, target) ?: target else target
-        val show = start(player, boss, aim, move)
+        val show = start(player, boss, aim, move, look)
         return { show.hit || show !in shows }
     }
 
@@ -167,27 +209,28 @@ object BossAttacks {
         return decoy
     }
 
-    private fun start(player: ServerPlayer, boss: LivingEntity, target: Entity, move: MoveTemplate): Show {
+    private fun start(player: ServerPlayer, boss: LivingEntity, target: Entity, move: MoveTemplate, forced: MoveStyle?): Show {
         val type = move.elementalType.name.lowercase()
-        val style = when {
+        val kind = BossKind.of(boss)
+        val style = forced ?: when {
             move.damageCategory == DamageCategories.STATUS -> MoveStyle.AURA
             else -> STYLES[move.name] ?: if (move.damageCategory == DamageCategories.PHYSICAL) MoveStyle.JAWS
                 else if (type == "fire") MoveStyle.BREATH else MoveStyle.BEAM
         }.let {
-            when (boss) {
-                is Warden -> WARDEN[it] ?: it
-                is WitherBoss -> wither(it, type)
-                is ElderGuardian -> GUARDIAN[it] ?: it
-                is EnderDragon -> dragon(it, type)
+            when {
+                RaidActors.isWarden(boss) -> WARDEN[it] ?: it
+                kind == BossKind.WITHER -> wither(it, type)
+                kind == BossKind.GUARDIAN -> GUARDIAN[it] ?: it
+                kind == BossKind.DRAGON -> dragon(it, type)
                 else -> it
             }
         }
-        val look = if (boss is Warden && (style in WARDEN.values || type in setOf("normal", "dark"))) "sculk"
+        val look = if (RaidActors.isWarden(boss) && (style in WARDEN.values || type in setOf("normal", "dark"))) "sculk"
             else if (style == MoveStyle.SPHERE) "soul" else if (style == MoveStyle.CROWN) "dark"
             else if (style == MoveStyle.GEMS) "gem" else type
         val pose = when {
             style == MoveStyle.AURA -> BossPose.AURA
-            style == MoveStyle.JAWS -> BossPose.LUNGE
+            style == MoveStyle.JAWS -> if (forced != null) BossPose.DIVE else BossPose.LUNGE
             style == MoveStyle.QUAKE || style == MoveStyle.SURF -> BossPose.SLAM
             style == MoveStyle.SONIC -> BossPose.SONIC
             style == MoveStyle.FISSURE -> BossPose.POUND
@@ -212,9 +255,9 @@ object BossAttacks {
         shows.add(show)
         face(boss, target)
         // Ванильная анимация звукового удара: её увидит и игрок без этого мода
-        if (pose == BossPose.SONIC) show.level.broadcastEntityEvent(boss, 62.toByte())
-        sendPose(boss, target, pose)
-        send(boss, BossMovePayload(boss.id, target.id, style.ordinal, look, pose.hitTick))
+        if (pose == BossPose.SONIC && boss is Warden) show.level.broadcastEntityEvent(boss, 62.toByte())
+        sendPose(boss, target, pose, player)
+        send(boss, BossMovePayload(boss.id, target.id, style.ordinal, look, pose.hitTick), player)
         // Игроку без этого мода на клиенте остаётся ванильный луч
         if (boss is ElderGuardian && pose == BossPose.FREEZE && !Platform.get().canSend(player, BossMovePayload.TYPE)) {
             (boss as GuardianInvoker).`bossesmod$setBeamTarget`(target.id)
@@ -254,10 +297,10 @@ object BossAttacks {
         val level = player.serverLevel()
         sendPose(boss, player, BossPose.HURT)
         GroundScene.flinch(boss)
-        val sound = when (boss) {
-            is WitherBoss -> SoundEvents.WITHER_HURT
-            is Warden -> SoundEvents.WARDEN_HURT
-            is EnderDragon -> SoundEvents.ENDER_DRAGON_HURT
+        val sound = when (BossKind.of(boss)) {
+            BossKind.WITHER -> SoundEvents.WITHER_HURT
+            BossKind.WARDEN -> SoundEvents.WARDEN_HURT
+            BossKind.DRAGON -> SoundEvents.ENDER_DRAGON_HURT
             else -> SoundEvents.ELDER_GUARDIAN_HURT
         }
         level.playSound(null, boss.blockPosition(), sound, SoundSource.HOSTILE, 1.5f, 1f)
@@ -266,11 +309,14 @@ object BossAttacks {
         if (part > 0.3f) level.sendParticles(ParticleTypes.EXPLOSION, at.x, at.y, at.z, 3, 0.8, 0.8, 0.8, 0.0)
     }
 
-    private fun sendPose(boss: LivingEntity, target: Entity, pose: BossPose) = send(boss, BossPosePayload(boss.id, target.id, pose.ordinal))
+    private fun sendPose(boss: LivingEntity, target: Entity, pose: BossPose, viewer: ServerPlayer? = null) =
+        send(boss, BossPosePayload(boss.id, target.id, pose.ordinal), viewer)
 
-    private fun send(boss: LivingEntity, payload: CustomPacketPayload) {
+    /** [viewer] — чей это бой; null — движение видно всем. */
+    private fun send(boss: LivingEntity, payload: CustomPacketPayload, viewer: ServerPlayer? = null) {
         val level = boss.level() as? ServerLevel ?: return
         for (player in level.players()) {
+            if (viewer != null && player !== viewer && RaidActors.isBusy(player, boss)) continue
             if (player.distanceToSqr(boss) < 96.0 * 96.0 && Platform.get().canSend(player, payload.type())) {
                 Platform.get().send(player, payload)
             }
@@ -341,7 +387,7 @@ object BossAttacks {
         val boss = show.boss
         val way = show.target.position().subtract(boss.position()).multiply(1.0, 0.0, 1.0).normalize()
         // Части тела дракона на сервере стоят, пока его двигает сцена, поэтому рот считаем сами
-        if (boss is EnderDragon) return boss.position().add(way.scale(7.5)).add(0.0, 1.2, 0.0)
+        if (BossKind.of(boss) == BossKind.DRAGON) return boss.position().add(way.scale(7.5)).add(0.0, 1.2, 0.0)
         return boss.position().add(0.0, boss.bbHeight * 0.7, 0.0).add(way.scale(boss.bbWidth / 2 + 0.6))
     }
 
@@ -354,8 +400,8 @@ object BossAttacks {
         val mouth = mouth(show)
         when (show.style) {
             MoveStyle.BALL -> {
-                val count = if (show.boss is WitherBoss) 3 else 1
-                val shot = if (show.boss is WitherBoss) SoundEvents.WITHER_SHOOT else SoundEvents.ENDER_DRAGON_SHOOT
+                val count = if (BossKind.of(show.boss) == BossKind.WITHER) 3 else 1
+                val shot = if (BossKind.of(show.boss) == BossKind.WITHER) SoundEvents.WITHER_SHOOT else SoundEvents.ENDER_DRAGON_SHOOT
                 for (i in 0 until count) if (t == hit + i * 4) sound(show, mouth, shot, 1.5f, 0.9f)
             }
             MoveStyle.BEAM -> if (t == hit) {

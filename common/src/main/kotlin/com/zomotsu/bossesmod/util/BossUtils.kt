@@ -7,6 +7,7 @@ import com.zomotsu.bossesmod.config.BossesConfig
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.Entity
+import com.zomotsu.bossesmod.battle.RaidFinale
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.boss.EnderDragonPart
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon
@@ -23,7 +24,9 @@ object BossUtils {
 
     fun resolveBossEntity(entity: Entity?): LivingEntity? {
         if (entity == null) return null
-        if (entity is EnderDragonPart) return entity.parentMob
+        if (entity is EnderDragonPart) return resolveBossEntity(entity.parentMob)
+        // Двойник только играет гибель босса рейда: ни боя, ни добычи
+        if (RaidFinale.isDouble(entity)) return null
         if (entity is WitherBoss || entity is Warden || entity is EnderDragon || entity is ElderGuardian) {
             return entity as LivingEntity
         }
@@ -43,6 +46,10 @@ object BossUtils {
     fun isBossRaidEnabled(bossId: ResourceLocation): Boolean = when (bossId.path) {
         "raid_wither", "vanilla_wither" -> BossesConfig.WITHER_RAID_ENABLED.get()
         "raid_warden", "vanilla_warden" -> BossesConfig.WARDEN_RAID_ENABLED.get()
+        "raid_wither_hard" -> BossesConfig.WITHER_RAID_ENABLED.get() && BossesConfig.WITHER_HARD_RAID_ENABLED.get()
+        "raid_ender_dragon_hard" -> BossesConfig.ENDER_DRAGON_RAID_ENABLED.get() && BossesConfig.ENDER_DRAGON_HARD_RAID_ENABLED.get()
+        "raid_elder_guardian_hard" -> BossesConfig.ELDER_GUARDIAN_RAID_ENABLED.get() && BossesConfig.ELDER_GUARDIAN_HARD_RAID_ENABLED.get()
+        "raid_warden_hard" -> BossesConfig.WARDEN_RAID_ENABLED.get() && BossesConfig.WARDEN_HARD_RAID_ENABLED.get()
         "raid_ender_dragon", "vanilla_ender_dragon" -> BossesConfig.ENDER_DRAGON_RAID_ENABLED.get()
         "raid_elder_guardian", "vanilla_elder_guardian" -> BossesConfig.ELDER_GUARDIAN_RAID_ENABLED.get()
         else -> true

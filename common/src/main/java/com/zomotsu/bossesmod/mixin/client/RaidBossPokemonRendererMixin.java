@@ -21,6 +21,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.zomotsu.bossesmod.client.ClientBossCaches;
+import com.zomotsu.bossesmod.client.RaidDummies;
 
 /**
  * Подменяет рендер куклы Замены на 3D-модель ванильного босса для сущностей PokemonEntity
@@ -52,19 +53,25 @@ public abstract class RaidBossPokemonRendererMixin {
         if (entity == null || entity.getPokemon() == null) return;
         ResourceLocation speciesId = entity.getPokemon().getSpecies().getResourceIdentifier();
         if (!BOSSESMOD_NAMESPACE.equals(speciesId.getNamespace())) return;
+        // Босс сложного рейда ещё не вылез или уже уступил место двойнику
+        if (entity.isInvisible()) {
+            ci.cancel();
+            return;
+        }
 
         LivingEntity dummy = bossesmod$getOrCreateDummy(entity.level(), speciesId);
         if (dummy == null) return;
 
         bossesmod$syncTransform(dummy, entity);
+        boolean moves = RaidDummies.prepare(dummy, entity, partialTicks);
 
         poseMatrix.pushPose();
         try {
-            float scale = bossesmod$scaleForRaidArena(speciesId);
-            if (dummy instanceof ElderGuardian) {
+            float scale = moves ? 1.0f : bossesmod$scaleForRaidArena(speciesId);
+            if (dummy instanceof ElderGuardian && !moves) {
                 poseMatrix.translate(0.0, 0.5, 0.0);
             }
-            if (dummy instanceof EnderDragon) {
+            if (dummy instanceof EnderDragon && !moves) {
                 // Чуть приподнимаем дракона, чтобы крылья не уходили в пол арены
                 poseMatrix.translate(0.0, 0.85, 0.0);
                 // Ванильная модель EnderDragon развёрнута на 180° относительно стандартных мобов

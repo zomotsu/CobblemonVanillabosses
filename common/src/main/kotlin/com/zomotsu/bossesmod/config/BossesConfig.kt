@@ -21,6 +21,10 @@ object BossesConfig {
     val ENDER_DRAGON_RAID_ENABLED: ModConfigSpec.BooleanValue
     val ELDER_GUARDIAN_RAID_ENABLED: ModConfigSpec.BooleanValue
     val ENDER_DRAGON_RAID_ACTIVATES_END_PORTAL: ModConfigSpec.BooleanValue
+    val WITHER_HARD_RAID_ENABLED: ModConfigSpec.BooleanValue
+    val WARDEN_HARD_RAID_ENABLED: ModConfigSpec.BooleanValue
+    val ENDER_DRAGON_HARD_RAID_ENABLED: ModConfigSpec.BooleanValue
+    val ELDER_GUARDIAN_HARD_RAID_ENABLED: ModConfigSpec.BooleanValue
 
     val DIFFICULTY: ModConfigSpec.EnumValue<BossDifficulty>
     val BOSS_ATTACK_STARTS_BATTLE: ModConfigSpec.BooleanValue
@@ -147,6 +151,26 @@ object BossesConfig {
             .comment("Whether defeating the Ender Dragon in a Raid Den also activates the End exit portal if it has not been opened yet.")
             .translation("cobblemon_vanilla_bosses.configuration.enderDragonRaidActivatesEndPortal")
             .define("enderDragonRaidActivatesEndPortal", true)
+
+        WITHER_HARD_RAID_ENABLED = BUILDER
+            .comment("All Wither raid crystals, also those already in the world, lead to a harder raid: its own arena, three phases and a charged blow to interrupt.")
+            .translation("cobblemon_vanilla_bosses.configuration.witherHardRaidEnabled")
+            .define("witherHardRaidEnabled", false)
+
+        WARDEN_HARD_RAID_ENABLED = BUILDER
+            .comment("All Warden raid crystals, also those already in the world, lead to a harder raid: its own arena, three phases and a sonic blast to dodge.")
+            .translation("cobblemon_vanilla_bosses.configuration.wardenHardRaidEnabled")
+            .define("wardenHardRaidEnabled", false)
+
+        ENDER_DRAGON_HARD_RAID_ENABLED = BUILDER
+            .comment("All Ender Dragon raid crystals, also those already in the world, lead to a harder raid: its own arena, three phases and a dive to protect from.")
+            .translation("cobblemon_vanilla_bosses.configuration.enderDragonHardRaidEnabled")
+            .define("enderDragonHardRaidEnabled", false)
+
+        ELDER_GUARDIAN_HARD_RAID_ENABLED = BUILDER
+            .comment("All Elder Guardian raid crystals, also those already in the world, lead to a harder raid: its own arena, three phases and spikes that hurt attackers.")
+            .translation("cobblemon_vanilla_bosses.configuration.elderGuardianHardRaidEnabled")
+            .define("elderGuardianHardRaidEnabled", false)
 
         RAIDDENS_ALLOW_IN_GENERAL_POOL = BUILDER
             .comment("Allow the 4 vanilla bosses to appear rarely in the general Tier 6 / Tier 7 Raid Dens pool.")

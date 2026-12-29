@@ -1,5 +1,7 @@
 package com.zomotsu.bossesmod
 
+import com.cobblemon.mod.common.Cobblemon
+import com.cobblemon.mod.common.api.events.CobblemonEvents
 import com.zomotsu.bossesmod.battle.BossBattleManager
 import com.zomotsu.bossesmod.compat.raiddens.RaidDensCompat
 import com.zomotsu.bossesmod.config.BossBattleConfig
@@ -18,6 +20,13 @@ object CobblemonVanillaBosses {
     /** At mod construction, after the config is registered. */
     fun init() {
         LOGGER.info("Инициализация Cobblemon: Vanilla Bosses...")
+        // Cobblemon не умеет записать покемона выше своего предела уровня: автосохранение посреди рейда роняло бы сервер.
+        // Рейд не переживает перезапуск, поэтому его босс в мире и не нужен.
+        CobblemonEvents.POKEMON_ENTITY_SAVE_TO_WORLD.subscribe { event ->
+            val pokemon = event.pokemonEntity.pokemon
+            if (pokemon.level > Cobblemon.config.maxPokemonLevel && pokemon.species.resourceIdentifier.namespace == MODID) event.cancel()
+        }
+
         if (Platform.get().isModLoaded("cobblemonraiddens")) {
             RaidDensCompat.init()
         }

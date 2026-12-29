@@ -7,7 +7,10 @@ import com.zomotsu.bossesmod.battle.BossBattleManager
 import com.zomotsu.bossesmod.battle.BossFinale
 import com.zomotsu.bossesmod.battle.BossAttacks
 import com.zomotsu.bossesmod.battle.DragonScene
+import com.zomotsu.bossesmod.Platform
 import com.zomotsu.bossesmod.battle.GroundScene
+import com.zomotsu.bossesmod.battle.RaidFinale
+import com.zomotsu.bossesmod.compat.raiddens.HardRaids
 import com.zomotsu.bossesmod.battle.SceneParts
 import com.zomotsu.bossesmod.config.BossesConfig
 import com.zomotsu.bossesmod.network.BossNetwork
@@ -40,6 +43,9 @@ object BossEventListener {
 
     private var aggroTickCounter = 0
 
+    /** Классы Raid Dens можно трогать, только когда он установлен. */
+    private val hardRaids by lazy { Platform.get().isModLoaded("cobblemonraiddens") }
+
     /** Кого какой босс ударил за этот тик. Бой начинается в конце тика, а не посреди атаки босса. */
     private val hitPlayers = LinkedHashMap<ServerPlayer, LivingEntity>()
 
@@ -48,6 +54,8 @@ object BossEventListener {
         BossBattleManager.tick()
         DragonScene.tick(server)
         BossFinale.tick()
+        RaidFinale.tick()
+        if (hardRaids) HardRaids.tick(server)
         GroundScene.tick()
         BossAttacks.tick()
         SceneParts.tick()
@@ -202,6 +210,7 @@ object BossEventListener {
     fun onEntityJoinLevel(entity: Entity, level: Level) {
         if (level.isClientSide) return
         SceneParts.onEntityJoinLevel(entity)
+        RaidFinale.onEntityJoinLevel(entity)
         val mob = entity as? Mob ?: return
         if (BossBattleManager.releaseStaleFreeze(mob)) {
             CobblemonVanillaBosses.LOGGER.info(

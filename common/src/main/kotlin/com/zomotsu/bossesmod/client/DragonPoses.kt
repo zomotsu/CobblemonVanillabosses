@@ -156,6 +156,34 @@ object DragonPoses {
                 wings(1.0, 62 * limp + fly * (14 + 34 * sin(t * 0.85)) + torn * (24 + 7 * sin(t * 1.9)), -24 * limp + fly * 12 * sin(t * 0.85 - 1) - 10 * torn, -14 * limp - 26 * fly + 6 * torn)
                 tail = 16 * limp - 10 * fly + 9 * sin(t * 0.9) * torn
             }
+            // Слетает с вышины и встречает землю крыльями
+            BossPose.EMERGE -> {
+                val fly = 1 - smooth(52.0, 70.0, t)
+                val cry = smooth(hit - 22, hit - 14, t) * (1 - smooth(end - 14, end, t))
+                bend(THRUST, 0.8 * fly); bend(HIGH, 0.75 * cry)
+                jawed = maxOf(fly, cry); jaw = 6 * fly + 54 * cry
+                shake = 5 * sin(t * 2.6) * cry
+                wings(maxOf(1 - smooth(72.0, 84.0, t), cry), 26 * fly * sin(t * 0.5) + 44 * smooth(50.0, 60.0, t) * (1 - smooth(68.0, 80.0, t)) + 40 * cry, -6.0, 16 * cry)
+                tail = -12 * fly + 8 * cry
+            }
+            // Держится в вышине частыми взмахами и смотрит вниз
+            BossPose.SOAR -> {
+                val up = smooth(0.0, hit, t)
+                bend(LOFTY, 1.2 * up)
+                jawed = up; jaw = 8 + 6 * sin(t * 0.2)
+                wings(up, 18 + 32 * sin(t * 0.42), 14 * sin(t * 0.42 - 1.1), 6.0)
+                tail = 10 * sin(t * 0.21)
+            }
+            // Складывает крылья, падает и распахивает их над самой целью
+            BossPose.DIVE -> {
+                val fall = 1 - smooth(hit - 4, hit, t)
+                val strike = smooth(hit - 4, hit, t) * (1 - smooth(hit + 6, end, t))
+                bend(THRUST, 1.1 * fall + 1.2 * strike)
+                jawed = fall + strike; jaw = 34 * fall + 58 * strike
+                wings(fall + strike, 58 * fall - 14 * strike, -20 * fall + 20 * strike, -34 * fall + 18 * strike)
+                tail = -14 * fall + 16 * strike
+            }
+            BossPose.SETTLE -> wings(1 - smooth(hit, end, t), 40.0, -8.0)
             // Копит шар у груди, швыряет его вверх, следит за ним и обрушивает кивком
             else -> if (pose == BossPose.HURL) {
                 val land = land(pose)
@@ -176,7 +204,7 @@ object DragonPoses {
     /** Без движения модель машет крыльями пять раз в секунду, а без ИИ застывает; в бою дракон парит спокойно. */
     @JvmStatic
     fun flap(entity: Entity, partialTick: Float, usual: Float): Float =
-        if (CobblemonClient.battle == null && !BossAnimations.isPerishing(entity)) usual else (Math.floorMod(entity.tickCount, 2400) + partialTick) * 0.04f
+        if (CobblemonClient.battle == null && !BossAnimations.isPerishing(entity) && !RaidDummies.isActor(entity)) usual else (Math.floorMod(entity.tickCount, 2400) + partialTick) * 0.04f
 
     /** Поправка наклона части шеи [part] (6 — голова) в градусах. */
     @JvmStatic

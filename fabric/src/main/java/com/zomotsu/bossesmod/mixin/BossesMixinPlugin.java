@@ -25,7 +25,7 @@ public class BossesMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith("RaidBossMixin")) {
+        if (mixinClassName.endsWith("RaidBossMixin") || mixinClassName.endsWith("RaidCrystalMixin")) {
             return FabricLoader.getInstance().isModLoaded("cobblemonraiddens");
         }
         return true;

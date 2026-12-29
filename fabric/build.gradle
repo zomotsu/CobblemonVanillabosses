@@ -45,7 +45,7 @@ dependencies {
     include "fuzs.forgeconfigapiport:forgeconfigapiport-fabric:${forge_config_api_port_version}"
 
     modCompileOnly("com.cobblemon:fabric:${cobblemon_fabric_version}") { transitive = false }
-    modCompileOnly files(rootProject.file('references/mod-jars/cobblemonraiddens-fabric-0.14.10+1.21.1.jar'))
+    modCompileOnly files(rootProject.file('references/mod-jars/cobblemonraiddens-fabric-0.14.11+1.21.1.jar'))
 
     // Only for trying the mod in a dev client: the "Mods" button with the config screen.
     modLocalRuntime "com.terraformersmc:modmenu:${modmenu_version}"
@@ -138,7 +138,7 @@ tasks.register('prodClient', net.fabricmc.loom.task.prod.ClientProductionRunTask
 }
 
 dependencies {
-    prodModsRaidDens files(rootProject.file('references/mod-jars/cobblemonraiddens-fabric-0.14.10+1.21.1.jar'))
+    prodModsRaidDens files(rootProject.file('references/mod-jars/cobblemonraiddens-fabric-0.14.11+1.21.1.jar'))
     prodModsRaidDens "maven.modrinth:geckolib:${geckolib_modrinth_version}"
     prodModsRaidDens "maven.modrinth:asymmetric-battles-api:${asymmetric_battles_modrinth_version}"
 }

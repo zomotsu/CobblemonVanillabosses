@@ -1,0 +1,37 @@
+{
+  "pokemon": {
+    "species": "cobblemon_vanilla_bosses:vanilla_elder_guardian",
+    "ability": "waterveil",
+    "moves": [
+      "surf",
+      "psychic",
+      "icebeam",
+      "powergem"
+    ],
+    "level": 80
+  },
+  "raid_tier": "TIER_SEVEN",
+  "raid_type": "WATER",
+  "weight": 0.0,
+  "health_multi": 10,
+  "multiplayer_health_multi": 1.12,
+  "lives": 2,
+  "raid_ai": "strong",
+  "raid_party_size": 3,
+  "max_players": 4,
+  "max_cheers": 3,
+  "loot_table": {
+    "replace": false,
+    "id": "cobblemon_vanilla_bosses:raid/elder_guardian_hard_loot"
+  },
+  "max_catches": 0,
+  "catch_rate": 0.0,
+  "shiny_rate": 0.0,
+  "scale": 1.35,
+  "boss_bar_text": {
+    "translate": "cobblemon_vanilla_bosses.hard_raid.elder_guardian.name"
+  },
+  "den": [
+    "cobblemon_vanilla_bosses:raid_den/drowned_dome"
+  ]
+}

@@ -11,6 +11,7 @@ import net.minecraft.world.entity.monster.ElderGuardian
 import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.phys.Vec3
 import com.mojang.blaze3d.vertex.PoseStack
+import com.zomotsu.bossesmod.battle.BossKind
 import org.joml.Matrix4f
 import org.joml.Vector3f
 
@@ -148,6 +149,7 @@ object BossBones {
         val way = Vec3.directionFromRotation(0f, boss.yBodyRot)
         // Дракон летит в сторону, обратную своему углу
         if (boss is EnderDragon) return Spot(boss.position().add(way.scale(-7.5)).add(0.0, 1.2, 0.0), way.scale(-1.0))
+        if (BossKind.of(boss) == BossKind.DRAGON) return Spot(boss.position().add(way.scale(7.5)).add(0.0, 1.2 + RaidDummies.HOVER, 0.0), way)
         return Spot(boss.position().add(way.scale(0.35)).add(0.0, boss.bbHeight * 0.55, 0.0), way)
     }
 }

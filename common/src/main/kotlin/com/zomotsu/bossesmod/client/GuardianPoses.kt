@@ -120,6 +120,20 @@ object GuardianPoses {
                 eye(1 + 0.25 * smooth(2.0, 10.0, t) + 0.5 * smooth(land - 12, land, t))
                 tail(20 * sin(t * 0.4))
             }
+            // Шипы вытянуты до предела и дрожат: сейчас его лучше не трогать
+            BossPose.CHARGE -> {
+                val out = smooth(0.0, hit, t)
+                spikes { i -> 0.45 + 1.3 * out + 0.07 * sin(t * 1.7 + i * 2) * out }
+                eye(1 - 0.35 * out + 0.05 * sin(t * 0.8))
+                tail(8 * sin(t * 0.9))
+            }
+            // Поднимается со дна клубком и раскрывается
+            BossPose.EMERGE -> {
+                val open = smooth(70.0, 82.0, t)
+                spikes { Mth.lerp(open, 0.4, 1.0 + 0.45 * (1 - smooth(hit, end - 12, t))) }
+                eye(0.15 + 0.85 * smooth(44.0, 60.0, t) + 0.6 * open * (1 - smooth(hit, end - 12, t)))
+                tail(30 * sin(t * 0.35) * (1 - open))
+            }
             // Моргает всё дольше, потом глаз остаётся закрытым. Шип дрожит, вылезает и отваливается: дальше его рисует GuardianFinale
             BossPose.SINK -> {
                 spikes { i ->

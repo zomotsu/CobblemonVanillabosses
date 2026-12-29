@@ -831,9 +831,9 @@ object BossGameTests {
     }
 
     /** A server player in the player list, with one Pokemon, whose packets go nowhere because there is no client. */
-    fun testPlayer(helper: GameTestHelper): ServerPlayer {
+    fun testPlayer(helper: GameTestHelper, name: String = "boss-tester"): ServerPlayer {
         val server = helper.level.server
-        val cookie = CommonListenerCookie.createInitial(GameProfile(UUID.randomUUID(), "boss-tester"), false)
+        val cookie = CommonListenerCookie.createInitial(GameProfile(UUID.randomUUID(), name), false)
         val player = object : ServerPlayer(server, helper.level, cookie.gameProfile(), cookie.clientInformation()) {
             override fun isSpectator(): Boolean = false
             override fun isCreative(): Boolean = false

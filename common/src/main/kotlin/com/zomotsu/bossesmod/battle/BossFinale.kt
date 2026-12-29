@@ -165,7 +165,8 @@ object BossFinale {
         }
     }
 
-    private fun play(player: ServerPlayer, boss: LivingEntity, t: Int) {
+    /** Тик [t] последней сцены. */
+    internal fun play(player: ServerPlayer, boss: LivingEntity, t: Int) {
         if (t % 10 == 1) clearStage(player, boss.position())
         if (boss is WitherBoss) return extinguish(boss, t)
         if (boss is EnderDragon) return shatter(boss, t)

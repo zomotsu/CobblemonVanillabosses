@@ -1,0 +1,37 @@
+{
+  "pokemon": {
+    "species": "cobblemon_vanilla_bosses:vanilla_warden",
+    "ability": "unnerve",
+    "moves": [
+      "boomburst",
+      "earthquake",
+      "crunch",
+      "bulkup"
+    ],
+    "level": 105
+  },
+  "raid_tier": "TIER_SEVEN",
+  "raid_type": "DARK",
+  "weight": 0.0,
+  "health_multi": 16,
+  "multiplayer_health_multi": 1.12,
+  "lives": 2,
+  "raid_ai": "strong",
+  "raid_party_size": 3,
+  "max_players": 4,
+  "max_cheers": 3,
+  "loot_table": {
+    "replace": false,
+    "id": "cobblemon_vanilla_bosses:raid/warden_hard_loot"
+  },
+  "max_catches": 0,
+  "catch_rate": 0.0,
+  "shiny_rate": 0.0,
+  "scale": 1.25,
+  "boss_bar_text": {
+    "translate": "cobblemon_vanilla_bosses.hard_raid.warden.name"
+  },
+  "den": [
+    "cobblemon_vanilla_bosses:raid_den/ancient_city"
+  ]
+}

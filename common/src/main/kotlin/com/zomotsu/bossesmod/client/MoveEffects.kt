@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexFormat
 import com.zomotsu.bossesmod.CobblemonVanillaBosses
 import com.zomotsu.bossesmod.battle.BossFinale
+import com.zomotsu.bossesmod.battle.BossKind
 import com.zomotsu.bossesmod.battle.BossPose
 import com.zomotsu.bossesmod.battle.MoveStyle
 import com.zomotsu.bossesmod.network.BossMovePayload
@@ -362,14 +363,15 @@ object MoveEffects {
 
     private class Move(val boss: LivingEntity, val target: Entity, val style: MoveStyle, val look: Look, val hit: Int) {
         var ticks = 0
-        val big = if (boss is EnderDragon) 1.8 else 1.0
+        val kind = BossKind.of(boss)
+        val big = if (kind == BossKind.DRAGON) 1.8 else 1.0
         val land = hit + style.landAfter(target.position().subtract(boss.position()).horizontalDistance())
 
         fun way(): Vec3 = target.position().subtract(boss.position()).multiply(1.0, 0.0, 1.0).normalize()
 
         fun mouth(): Vec3 =
-            if (boss is WitherBoss) BossBones.heads(boss)[0].at
-            else if (style >= MoveStyle.SONIC || boss is ElderGuardian || boss is EnderDragon) BossBones.chest(boss).at
+            if (kind == BossKind.WITHER) BossBones.heads(boss)[0].at
+            else if (style >= MoveStyle.SONIC || kind == BossKind.GUARDIAN || kind == BossKind.DRAGON) BossBones.chest(boss).at
             else boss.position().add(0.0, boss.bbHeight * 0.7, 0.0).add(way().scale(boss.bbWidth / 2 + 0.6))
 
         fun goal(): Vec3 = target.boundingBox.center
@@ -726,7 +728,7 @@ object MoveEffects {
         when (move.style) {
             MoveStyle.BALL -> {
                 charge(move)
-                val shots = if (move.boss is WitherBoss) 3 else 1
+                val shots = if (move.kind == BossKind.WITHER) 3 else 1
                 for (i in 0 until shots) {
                     if (t == hit + i * 4) orb(move, i, shots)
                     if (i > 0 && t == move.land + i * 4) impact(move, 0.6f)

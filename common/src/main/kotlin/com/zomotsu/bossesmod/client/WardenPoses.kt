@@ -101,6 +101,13 @@ object WardenPoses {
                 arm(right, true, smooth(6.0, 16.0, t), Mth.lerp(arch, Mth.lerp(clutch, -14.0, -72.0), 18.0), Mth.lerp(clutch, 0.0, -42.0), 8 + 78 * arch - 22 * limp)
                 arm(left, false, smooth(6.0, 16.0, t), Mth.lerp(arch, Mth.lerp(down, -14.0, -46.0), 18.0), 6 * down * (1 - arch), 14 + 72 * arch - 22 * limp)
             }
+            // Грудь вперёд, руки назад: копит звуковой удар
+            BossPose.CHARGE -> {
+                val open = smooth(0.0, hit, t)
+                body.xRot += rad(-15 * open + 2.5 * open * sin(t * 0.55))
+                head.xRot += rad(-24 * open)
+                for (part in listOf(right, left)) arm(part, part === right, open, 34.0 + 4 * sin(t * 0.55), -10.0, 46.0)
+            }
             else -> Unit
         }
     }
