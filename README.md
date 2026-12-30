@@ -1,4 +1,4 @@
-# Cobblemon: Vanilla Bosses
+# Cobblemon: Boss Battles
 
 **Fight Minecraft's bosses in turn-based Cobblemon battles.**
 
@@ -99,5 +99,5 @@ The mod is free. If you enjoy it, you can [support me on Ko-fi](https://ko-fi.co
 
 MIT © 2026 Zomotsu, see [`LICENSE`](LICENSE).
 
-Cobblemon: Vanilla Bosses is an independent fan project; it is not affiliated with or endorsed by Mojang, the
+Cobblemon: Boss Battles is an independent fan project; it is not affiliated with or endorsed by Mojang, the
 Cobblemon team or the authors of Cobblemon Raid Dens.
